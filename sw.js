@@ -2,7 +2,7 @@
 // - Seite selbst: erst Netz (damit Updates sofort ankommen), ohne Netz die zwischengespeicherte Version.
 // - Eigene Dateien, Firebase-SDK und Schriften: aus dem Zwischenspeicher, im Hintergrund aktualisiert.
 // Datenbank-Anfragen (Firestore/Login) laufen nie hierüber – Firebase hat seinen eigenen Offline-Speicher.
-const CACHE = 'krafttagebuch-v1';
+const CACHE = 'krafttagebuch-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 const CACHED_HOSTS = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 

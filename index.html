@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Krafttagebuch</title>
 <meta name="theme-color" content="#1d5fd1">
+<script>try { const t = localStorage.getItem('krafttagebuch.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -92,7 +93,9 @@
   .video-card { overflow: hidden; }
   .video-frame { position: relative; aspect-ratio: 16 / 9; background: #000; }
   .video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
-  .video-meta { display: grid; gap: 2px; padding: 12px 16px; }
+  .video-meta { display: flex; align-items: center; gap: 8px; padding: 12px 8px 12px 16px; }
+  .video-meta > div { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .lbl { margin-bottom: -6px; font: 500 11px/1.2 var(--f-body); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 
   button { font: 600 15px/1.2 var(--f-body); color: var(--accent); background: var(--soft); border: 0; border-radius: 8px;
     padding: 10px 16px; cursor: pointer; }
@@ -351,7 +354,7 @@ const dirty = new Set();
 function writeDoc(key) {
   const ref = doc(fs, 'users', user.uid, 'data', key.startsWith('_') ? key : 'plan_' + key);
   const plan = planById(key);
-  if (key === '_meta') return setDoc(ref, { customExercises: state.customExercises, profile: state.profile || null });
+  if (key === '_meta') return setDoc(ref, { customExercises: state.customExercises, profile: state.profile || null, videos: state.videos || null });
   if (key === '_weights') return setDoc(ref, { entries: state.weights });
   return plan ? setDoc(ref, { json: JSON.stringify(plan), order: plan.created || 0 }) : deleteDoc(ref); // Plan weg → Dokument löschen
 }
@@ -367,7 +370,7 @@ function listen(uid) {
     const next = emptyState();
     snap.docs.forEach(d => {
       const data = d.data();
-      if (d.id === '_meta') { next.customExercises = data.customExercises || []; if (data.profile) next.profile = data.profile; }
+      if (d.id === '_meta') { next.customExercises = data.customExercises || []; if (data.profile) next.profile = data.profile; if (data.videos) next.videos = data.videos; }
       else if (d.id === '_weights') next.weights = data.entries || {};
       else { try { next.plans.push(JSON.parse(data.json)); } catch (e) {} }
     });
@@ -425,7 +428,7 @@ const $hdr = $('#hdr'), $app = $('#app'), $modal = $('#modal'), $layer2 = $('#la
 // Banner einmal aufbauen (LOGO steht weiter unten, wird aber erst beim Start gebraucht)
 function renderBanner() {
   $('#banner').innerHTML = `<button class="brand" id="home" aria-label="Krafttagebuch – zur Startseite">${LOGO}<span>Krafttagebuch</span></button>
-    <button class="icon" id="backup" aria-label="Konto und Backup">⋯</button>`;
+    <button class="icon" id="backup" aria-label="Einstellungen">⋯</button>`;
   $('#home').onclick = () => go({ name: 'home' });
   $('#backup').onclick = openBackup;
 }
@@ -488,12 +491,29 @@ let countMode = (() => { try { return localStorage.getItem(COUNT_KEY) || 'month'
 const countsHTML = filter => state.plans.length ? `<div class="counts">${state.plans.map(p =>
   `<span>${dot(p)}${esc(p.name)}: <b>${p.sessions.filter(filter).length}</b></span>`).join('')}</div>` : '';
 
-// Videos: direkt in der App eingebettet (YouTube-Player mit Vollbild). Neues Video: Eintrag mit der ID aus der
-// YouTube-Adresse (…watch?v=<id>) und einem Titel ergänzen.
-const VIDEOS = [
+// Videos: direkt in der App eingebettet (YouTube-Player mit Vollbild). Die Liste gehört zum Konto (state.videos,
+// gespeichert in _meta) und wird in der App per Link ergänzt oder gekürzt. Solange nie etwas geändert wurde: diese zwei.
+const DEFAULT_VIDEOS = [
   { id: 'RxL5C8r5i8o', title: 'HIIT Training – Sascha Huber – 30 min' },
   { id: 'OU9OpJIFt0Y', title: 'Beine – Sascha Huber – 5 min' },
 ];
+const videos = () => state.videos || DEFAULT_VIDEOS;
+// Video-ID aus allen üblichen YouTube-Links (watch, youtu.be, shorts, embed, live) oder als reine 11-stellige ID
+function youtubeId(text) {
+  const t = text.trim();
+  if (/^[\w-]{11}$/.test(t)) return t;
+  return t.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([\w-]{11})/)?.[1] || null;
+}
+// Titel und Kanal über YouTubes öffentliche oEmbed-Schnittstelle; ohne Netz oder bei Fehler: null
+async function youtubeTitle(id) {
+  try {
+    const ctrl = new AbortController(); setTimeout(() => ctrl.abort(), 5000);
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`, { signal: ctrl.signal });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return [d.title, d.author_name].filter(Boolean).join(' – ') || null;
+  } catch (e) { return null; }
+}
 
 // Logo: Hantel über steigender Linie – Kraft + Fortschritt
 const LOGO = `<svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
@@ -530,7 +550,7 @@ function renderHome() {
     ${tileHTML('weight', lastW ? `${fmtNum(state.weights[lastW])}<small> kg</small>` : '–',
       bmi == null ? 'Noch kein Eintrag' : `BMI ${fmtNum(bmi)}`)}
     ${tileHTML('cal', thisMonth, `im ${now.toLocaleDateString('de-DE', { month: 'long' })}${lastDate ? `<br>zuletzt ${fmtDate(lastDate)}` : ''}`)}
-    ${tileHTML('videos', VIDEOS.length, esc(VIDEOS.map(v => v.title.split(' – ')[0]).join(', ')))}
+    ${tileHTML('videos', videos().length, videos().length ? esc(videos().map(v => v.title.split(' – ')[0]).join(', ')) : 'Noch kein Video')}
   </div>`;
   if (!state.plans.length && !Object.keys(state.weights).length)
     $app.insertAdjacentHTML('beforeend', `<button class="card import-hint" id="importHint">Daten aus der bisherigen App übernehmen: Backup importieren</button>`);
@@ -540,7 +560,7 @@ function renderHome() {
 
 // Bereichsseite: Kopfzeile mit Zurück, Titel und ggf. „+“; Inhalt wie zuvor in den aufklappbaren Fenstern
 function renderSection(name) {
-  const action = { plans: ['newPlan', 'Neuer Plan'], weight: ['wNew', 'Gewicht eintragen'] }[name];
+  const action = { plans: ['newPlan', 'Neuer Plan'], weight: ['wNew', 'Gewicht eintragen'], videos: ['vNew', 'Video hinzufügen'] }[name];
   document.body.append($timer); $timer.hidden = true; // Timer gehört nur in die Trainingstabelle
   $hdr.hidden = false; $hdr.className = 'gutter';
   $hdr.innerHTML = `<button class="icon" id="back" aria-label="Zurück">‹</button><h1>${SECTIONS[name]}</h1>
@@ -633,16 +653,41 @@ function renderCalSection() {
   $$('button.day').forEach(b => b.onclick = () => openDay(b.dataset.date));
   $$('[data-month]').forEach(b => b.onclick = () => { calMonth = new Date(y, +b.dataset.month, 1); setMode('month'); }); // Monat antippen → Monatsansicht
 }
-// Je Video eine Kachel; Titel „Name – Kanal – Dauer“ wird in Name (groß) und Rest (klein) geteilt. Öffnet YouTube im Browser.
-// Je Video eine Karte mit eingebettetem Player; Titel „Name – Kanal – Dauer“ als Überschrift und Zusatzzeile
+// Je Video eine Karte mit eingebettetem Player; Titel „Name – Kanal – …“ als Überschrift und Zusatzzeile, ✕ entfernt es
 function renderVideosSection() {
-  $app.innerHTML = VIDEOS.map(v => {
+  $app.innerHTML = videos().length ? videos().map((v, i) => {
     const [name, ...rest] = v.title.split(' – ');
     return `<section class="card video-card"><div class="video-frame">
       <iframe src="https://www.youtube-nocookie.com/embed/${v.id}?rel=0&playsinline=1" title="${esc(v.title)}" loading="lazy"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
-      <div class="video-meta"><span class="tile-name">${esc(name)}</span><span class="tile-sub">${esc(rest.join(' · '))}</span></div></section>`;
-  }).join('');
+      <div class="video-meta"><div><span class="tile-name">${esc(name)}</span><span class="tile-sub">${esc(rest.join(' · '))}</span></div>
+        <button class="icon danger" data-vdel="${i}" aria-label="${esc(name)} entfernen">✕</button></div></section>`;
+  }).join('') : '<div class="card plans-empty">Noch kein Video.</div>';
+  $('#vNew').onclick = openVideoAdd;
+  $$('[data-vdel]').forEach(b => b.onclick = async () => {
+    const v = videos()[+b.dataset.vdel];
+    if (!await ask(`„${v.title.split(' – ')[0]}“ entfernen?`, 'Entfernen')) return;
+    state.videos = videos().filter(x => x !== v); save('_meta'); render();
+  });
+}
+function openVideoAdd() {
+  const el = sheet('Video hinzufügen', `
+    <input type="url" id="vUrl" inputmode="url" placeholder="YouTube-Link einfügen" aria-label="YouTube-Link" autocomplete="off">
+    <input type="text" id="vTitle" placeholder="Titel (optional, sonst von YouTube)" aria-label="Titel">
+    <p class="login-msg" id="vMsg" role="alert" hidden></p>
+    <button class="primary" id="vAdd">Hinzufügen</button>`);
+  const msg = t => { $('#vMsg', el).hidden = !t; $('#vMsg', el).textContent = t || ''; };
+  const add = async () => {
+    const id = youtubeId($('#vUrl', el).value);
+    if (!id) return msg('Das ist kein YouTube-Link. Beispiel: https://www.youtube.com/watch?v=…');
+    if (videos().some(v => v.id === id)) return msg('Dieses Video ist schon in der Liste.');
+    $('#vAdd', el).disabled = true; msg('');
+    const title = $('#vTitle', el).value.trim() || await youtubeTitle(id) || 'YouTube-Video';
+    state.videos = [...videos(), { id, title }]; save('_meta'); render();
+  };
+  $('#vAdd', el).onclick = add;
+  $('#vUrl', el).onkeydown = e => { if (e.key === 'Enter') add(); };
+  $('#vUrl', el).focus();
 }
 
 // ---------- Gewicht ----------
@@ -1094,14 +1139,26 @@ function chartSVG(data, progs, unit = 10, size = {}) {
   return `<svg class="chart${many ? ' many' : ''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf">${svg}</svg>`;
 }
 
-// ---------- Konto & Backup ----------
+// ---------- Einstellungen: Darstellung, Konto & Backup ----------
+// Darstellung gilt pro Gerät (localStorage): 'system' folgt dem Handy, 'light'/'dark' erzwingt es über data-theme
+const THEME_KEY = 'krafttagebuch.theme';
+function setTheme(t) {
+  try { t === 'system' ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, t); } catch (e) {}
+  if (t === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+}
 function openBackup() {
   if (!user) return; // ohne Anmeldung gibt es nichts zu sichern
-  const el = sheet('Konto & Backup', `
+  const theme = document.documentElement.dataset.theme || 'system';
+  const el = sheet('Einstellungen', `
+    <div class="lbl">Darstellung</div>
+    <div class="seg" role="group" aria-label="Darstellung">${[['system', 'Wie Gerät'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([k, l]) =>
+      `<button data-theme-set="${k}" class="${theme === k ? 'on' : ''}" aria-pressed="${theme === k}">${l}</button>`).join('')}</div>
+    <div class="lbl">Konto</div>
     <p style="margin:0;color:var(--muted)">Angemeldet als <b style="color:var(--text)">${esc(user?.email || '')}</b></p>
     <div class="actions"><button id="exp">Backup exportieren</button><button id="imp">Backup importieren</button></div>
     <input type="file" id="file" accept="application/json,.json" hidden>
     <button class="danger" id="logout">Abmelden</button>`);
+  $$('[data-theme-set]', el).forEach(b => b.onclick = () => { setTheme(b.dataset.themeSet); openBackup(); });
   $('#exp', el).onclick = () => { // Datei-Download direkt im Browser
     const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
     const a = Object.assign(document.createElement('a'), { href: url, download: `krafttagebuch-${today()}.json` });
