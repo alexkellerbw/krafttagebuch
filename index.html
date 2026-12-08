@@ -1,0 +1,1165 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Krafttagebuch</title>
+<meta name="theme-color" content="#1d5fd1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Krafttagebuch">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* Zwei Ansichten (Start, Plan) + Sheets. Sachlich wie ein Laborprotokoll: Blau als einziger Akzent,
+     Zahlen in Monospace, feine Linien, Bernstein nur für Progressionen (Annotationen). */
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --text: #0e1a2b; --muted: #5a6b82; --line: #e1e6ee; --rule: #9fb0c8;
+    --accent: #1d5fd1; --on-accent: #ffffff; --soft: #e9f0fc; --area: #dbe7fb;
+    --cell: #f7f9fc; --filled: #edf3fd; --prog: #b86e00; --prog-soft: #fdf1de; --danger: #c0352b;
+    --shadow: 0 4px 14px rgba(29, 95, 209, .28);
+    --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --f-num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0b111b; --card: #121a27; --text: #e6ecf5; --muted: #8796ad; --line: #222e40; --rule: #3a4a63;
+      --accent: #5b9bff; --on-accent: #0b111b; --soft: #172640; --area: #1a2d4d;
+      --cell: #0f1622; --filled: #16233a; --prog: #f0a63a; --prog-soft: #33260f; --danger: #ff7b70;
+      --shadow: 0 4px 14px rgba(0, 0, 0, .5); color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0b111b; --card: #121a27; --text: #e6ecf5; --muted: #8796ad; --line: #222e40; --rule: #3a4a63;
+    --accent: #5b9bff; --on-accent: #0b111b; --soft: #172640; --area: #1a2d4d;
+    --cell: #0f1622; --filled: #16233a; --prog: #f0a63a; --prog-soft: #33260f; --danger: #ff7b70;
+    --shadow: 0 4px 14px rgba(0, 0, 0, .5); color-scheme: dark;
+  }
+
+  :root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--f-body); -webkit-text-size-adjust: 100%; }
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: #1d5fd1; }
+  .gutter { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+  header { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+    background: var(--card); border-bottom: 1px solid var(--line); padding-block: 10px; }
+  h1 { flex: 1; min-width: 0; margin: 0; font: 600 19px/1.25 var(--f-body); letter-spacing: -.01em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h2 { flex: 1; min-width: 0; margin: 0; font: 600 16px/1.3 var(--f-body); letter-spacing: -.005em; text-wrap: balance; }
+  main { max-width: 900px; margin: 0 auto; padding-block: 20px 104px; display: grid; gap: 20px; }
+
+  /* Banner auf allen Seiten (scrollt mit); Logo + Name führen zur Startseite. Dunkles Blau funktioniert in hell und dunkel. */
+  .banner { display: flex; align-items: center; gap: 4px; padding-block: 18px; color: #fff;
+    background: linear-gradient(120deg, #1d5fd1 0%, #123f99 100%); }
+  .brand { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0; background: none; color: #fff;
+    font: 600 21px/1.25 var(--f-body); letter-spacing: -.015em; text-align: left; border-radius: 12px; }
+  .brand:focus-visible { outline-color: #fff; }
+  .banner .logo { flex: 0 0 auto; width: 40px; height: 40px; }
+  header[hidden] { display: none; }
+  .banner button.icon { color: #fff; }
+  .sec-head { display: flex; align-items: center; padding: 12px 8px 12px 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .tile { display: grid; align-content: start; gap: 6px; min-height: 132px; padding: 16px; text-align: left; color: var(--text);
+    background: var(--card); border-radius: 14px; box-shadow: 0 1px 2px rgba(14, 26, 43, .06); }
+  .tile:active { transform: scale(.98); }
+  .tile-lbl { display: flex; align-items: center; gap: 8px; font: 600 14px/1.2 var(--f-body); color: var(--accent); }
+  .tile-val { margin-top: auto; font: 500 30px/1.1 var(--f-num); font-variant-numeric: tabular-nums; }
+  .tile-val small { font-size: 15px; color: var(--muted); }
+  .tile-sub { font-size: 13px; line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .tile-dots { display: flex; flex-wrap: wrap; gap: 5px; padding-top: 3px; }
+  @media (prefers-reduced-motion: reduce) { .tile:active { transform: none; } }
+  .section-body { display: grid; gap: 12px; padding: 16px; }
+  .tile-name { font: 600 16px/1.25 var(--f-body); overflow-wrap: anywhere; }
+  .card.plan-tile { border-top: 5px solid var(--c); } /* .card setzt sonst den grauen Rahmen */
+  .video-tile { text-decoration: none; }
+  .video-tile .play { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #e62117; color: #fff; }
+  .video-tile .tile-name { margin-top: auto; }
+  .wtop > .wstat:first-child { border-left: 0; padding-left: 0; }
+  .plans-empty { padding: 16px; color: var(--muted); }
+  .login { max-width: 420px; width: 100%; justify-self: center; }
+  .login-msg { margin: 0; color: var(--danger); font-size: 14px; }
+  .login-msg.ok { color: var(--accent); }
+  .import-hint { padding: 14px 16px; text-align: left; color: var(--accent); background: var(--soft); border-color: transparent; }
+  .muted-center { text-align: center; color: var(--muted); }
+  .video-card { overflow: hidden; }
+  .video-frame { position: relative; aspect-ratio: 16 / 9; background: #000; }
+  .video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .video-meta { display: grid; gap: 2px; padding: 12px 16px; }
+
+  button { font: 600 15px/1.2 var(--f-body); color: var(--accent); background: var(--soft); border: 0; border-radius: 8px;
+    padding: 10px 16px; cursor: pointer; }
+  button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); color: var(--on-accent); }
+  button.plain { background: transparent; padding: 8px 10px; }
+  button.icon { background: transparent; color: var(--text); font-size: 22px; font-weight: 400; line-height: 1; padding: 4px 10px; }
+  button.danger { background: transparent; color: var(--danger); }
+  button.danger.solid { background: var(--danger); color: var(--on-accent); }
+  /* Pausen-Timer (nur in der Trainingstabelle): zweite Zeile der fixierten Plan-Kopfzeile – oben bleibt er sichtbar,
+     auch wenn beim Eintragen die Tastatur den unteren Bildschirmteil verdeckt. */
+  .timer { flex: 1 0 100%; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .timer[hidden] { display: none; }
+  .timer button { display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border-radius: 12px; background: var(--soft); color: var(--text); font-size: 26px; line-height: 1; }
+  .timer button svg { width: 22px; height: 22px; }
+  .timer #tTime { width: auto; min-width: 150px; padding: 0 8px; background: transparent; font: 500 40px/1 var(--f-num); font-variant-numeric: tabular-nums; }
+  .timer.running #tTime, .timer.running #tToggle { color: var(--accent); }
+  .fab { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 30;
+    padding: 14px 20px; border-radius: 12px; box-shadow: var(--shadow); }
+  input, select { font: inherit; color: var(--text); background: var(--cell); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 12px; width: 100%; min-width: 0; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .list { display: grid; overflow: hidden; }
+  .list .dot { margin-right: 2px; }
+  .list > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left;
+    background: transparent; color: var(--text); border-radius: 0; padding: 14px 16px; font: 500 16px/1.3 var(--f-body); }
+  .list > button + button { border-top: 1px solid var(--line); }
+  .list > button::after { content: "›"; color: var(--muted); font: 400 22px/1 var(--f-body); }
+
+  /* Startseite: einklappbare Karten (Pläne, Gewicht, Kalender), standardmäßig zu */
+  .wtop { display: grid; grid-template-columns: 1fr 1fr 76px; gap: 10px; align-items: center; } /* +, Ø, Δ, BMI in einer Zeile */
+  .counts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 14px; }
+  .count-mode { align-self: start; }
+  .count-mode button { flex: 0 0 auto; padding: 6px 12px; }
+  .counts > span { display: inline-flex; align-items: center; gap: 6px; }
+  .counts b { font: 500 14px var(--f-num); }
+  .bmi { width: 100%; display: grid; gap: 4px; padding: 4px 0; background: none; border-radius: 6px; text-align: left; cursor: pointer; }
+  .bmi b { font: 500 13px/1 var(--f-num); color: var(--text); }
+  .bmi b small { font: 500 11px var(--f-body); color: var(--muted); letter-spacing: .04em; }
+  .bmi .bar { position: relative; height: 6px; border-radius: 3px; display: flex; overflow: visible; }
+  .bmi .bar i { height: 100%; }
+  .bmi .bar i:first-child { border-radius: 3px 0 0 3px; } .bmi .bar i:last-of-type { border-radius: 0 3px 3px 0; }
+  .bmi .bar em { position: absolute; top: -3px; width: 3px; height: 12px; margin-left: -1.5px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 1.5px var(--card); }
+  .wtop > #wNew { flex: 0 0 auto; width: 36px; height: 36px; padding: 0; font: 400 22px/1 var(--f-body); }
+  .wform input { font: 500 17px var(--f-num); }
+  .wstat { display: grid; gap: 2px; padding: 0 0 0 12px; border-left: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); text-align: left; }
+  .wstat span { font: 500 11px/1.2 var(--f-body); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .wstat b { font: 500 15px/1.2 var(--f-num); }
+  .weights { display: grid; }
+  .weights > div { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .weights > div > span { flex: 1; font-family: var(--f-num); font-size: 14px; color: var(--muted); }
+  .weights b { font: 500 15px var(--f-num); }
+  .cal-head { display: flex; align-items: center; margin-bottom: 8px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+  /* Jahresansicht: 12 Mini-Monate, je Tag ein Kästchen (Trainingstage in Planfarbe) */
+  .year { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 12px; }
+  @media (min-width: 640px) { .year { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .ym { display: grid; gap: 5px; padding: 0; background: none; color: var(--text); text-align: left; border-radius: 6px; }
+  .ym > span:first-child { font: 600 12px/1.2 var(--f-body); }
+  .ym.current > span:first-child { color: var(--accent); }
+  .ygrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+  .ygrid i { aspect-ratio: 1; border-radius: 2px; }
+  .ygrid .yd { background: var(--cell); box-shadow: inset 0 0 0 1px var(--line); }
+  .ygrid .yd[style] { box-shadow: none; }
+  .ygrid .yd.today { box-shadow: 0 0 0 1.5px var(--accent); }
+  .cal-grid > span { font: 500 11px/1 var(--f-body); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 6px 0; }
+  .day { aspect-ratio: 1; display: grid; place-items: center; border-radius: 8px; padding: 0; font: 400 14px/1 var(--f-num);
+    color: var(--text); background: transparent; }
+  .day.today { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  button.day { background: var(--accent); color: #fff; font-weight: 500; } /* Hintergrund = Planfarbe(n), inline gesetzt */
+  .dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+  .swatches button { width: 32px; height: 32px; padding: 0; border-radius: 50%; }
+  .swatches button.on, .swatches label.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
+  .swatches label { position: relative; width: 32px; height: 32px; border-radius: 50%; cursor: pointer;
+    background: conic-gradient(#e03131, #f2b705, #2f9e44, #0b8ed6, #7048e8, #d6336c, #e03131); }
+  .swatches label input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
+
+  /* Trainingstabelle: Zeilen = Übungen, Spaltengruppen = Trainingstage, Zellen = Sätze */
+  .table-wrap { overflow: auto; max-height: calc(100vh - 220px); }
+  /* Planfarbe im geöffneten Plan (--plan / --on-plan setzt renderPlan): nur Flächen und Linien, nie Text auf Weiß –
+     so bleiben auch helle Farben wie Gelb lesbar. */
+  header.plan-view { border-bottom: 4px solid var(--plan); }
+  header.plan-view h1 { display: flex; align-items: center; gap: 8px; }
+  header.plan-view h1 .dot { width: 12px; height: 12px; }
+  .plan-view-table { border-top: 4px solid var(--plan); }
+  .fab.plan-fab { background: var(--plan); color: var(--on-plan); box-shadow: 0 4px 14px color-mix(in srgb, var(--plan) 40%, transparent); }
+  .plan-view .timer.running #tToggle { background: var(--plan); color: var(--on-plan); }
+  table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+  th, td { padding: 0; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); text-align: center; }
+  tr:last-child td { border-bottom: 0; }
+  th { position: sticky; top: 0; z-index: 2; height: 40px; background: var(--card); font: 500 13px/1 var(--f-num); color: var(--muted);
+    white-space: nowrap; cursor: pointer; padding: 0 8px; }
+  th.latest { color: var(--accent); }
+  .name { position: sticky; left: 0; z-index: 3; background: var(--card); text-align: left; min-width: 120px; max-width: 150px;
+    padding: 8px 12px; font: 500 14px/1.25 var(--f-body); color: var(--accent); cursor: pointer; }
+  th.name { z-index: 4; cursor: default; }
+  .gs { border-left: 1px solid var(--rule); }
+  td.set { position: relative; }
+  td.set input { display: block; width: 52px; height: 44px; border: 0; border-radius: 0; padding: 0; text-align: center;
+    background: var(--cell); font: 400 15px var(--f-num); text-transform: uppercase; -moz-appearance: textfield; }
+  td.set input:not(:placeholder-shown) { background: var(--filled); font-weight: 500; }
+  td.set input:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--card); }
+  td.set input::-webkit-outer-spin-button, td.set input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  td.none { width: 52px; background: repeating-linear-gradient(45deg, transparent 0 6px, var(--line) 6px 7px); }
+  td.prog { border-left: 2px solid var(--prog); }
+  td.prog input { background: var(--prog-soft); }
+  .mark { position: absolute; top: 0; left: 0; z-index: 1; width: 18px; height: 16px; padding: 0; border-radius: 0 0 6px 0;
+    background: var(--prog); color: var(--on-accent); font-size: 9px; line-height: 16px; }
+  .focus, .focus input { box-shadow: inset 0 0 0 2px var(--prog); }
+  #xKey { display: none; min-width: 48px; font: 500 17px/1 var(--f-num); }
+  header.editing #xKey { display: block; }
+  header.editing #edit { display: none; }
+
+  /* Sheets */
+  .backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; background: rgba(11, 17, 27, .45); }
+  .sheet { display: grid; gap: 14px; width: 100%; max-width: 600px; max-height: 92vh; overflow: auto; background: var(--card);
+    border-radius: 16px 16px 0 0; padding-block: 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  @media (min-width: 700px) { .backdrop { align-items: center; } .sheet { border-radius: 16px; } }
+  .sheet-head { display: flex; align-items: center; gap: 8px; }
+  .sheet-head h2 { font-size: 18px; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+  .row > button { flex: 0 0 auto; }
+  .actions { display: flex; gap: 8px; }
+  .actions > * { flex: 1; }
+  .picked { display: grid; }
+  .picked > div { display: flex; align-items: center; gap: 4px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .picked > div > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .picked b { min-width: 34px; text-align: center; font: 500 14px var(--f-num); }
+  .picked button { padding: 4px 12px; }
+  .picked .move { padding: 4px 8px; color: var(--muted); background: transparent; }
+  .picked .move:disabled { opacity: .25; cursor: default; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { background: var(--card); color: var(--text); border: 1px solid var(--line); padding: 7px 11px; font-weight: 500; font-size: 14px; }
+  .chips button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .seg { display: flex; gap: 2px; padding: 3px; background: var(--cell); border: 1px solid var(--line); border-radius: 8px; }
+  .seg button { flex: 1; background: transparent; color: var(--muted); padding: 7px 4px; font-size: 13px; border-radius: 6px; }
+  .seg button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 2px rgba(14, 26, 43, .12); }
+  .wrange { display: flex; gap: 8px; align-items: center; }
+  .wrange .seg { flex: 1; }
+  .reg-info { margin: -4px 0 0; font-size: 13px; color: var(--muted); }
+  .reg-info b { font: 500 13px var(--f-num); color: var(--prog); }
+  .reg-info b.how { font: 600 13px var(--f-body); color: var(--text); }
+  .reg-info[hidden] { display: none; }
+  .info-btn { flex: 0 0 auto; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%;
+    background: transparent; border: 1.5px solid var(--muted); color: var(--muted); font: 600 14px/1 Georgia, serif; font-style: italic; }
+  .info-btn.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .progs { display: grid; gap: 6px; }
+  .progs > div { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 8px; background: var(--prog-soft); }
+  .progs > div > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .progs b { color: var(--prog); font: 500 13px var(--f-num); }
+  .prog-form select { flex: 0 0 auto; width: auto; font-family: var(--f-num); font-size: 14px; }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom, 0px)); z-index: 70;
+    max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 8px; background: var(--text); color: var(--card); font-size: 14px; }
+
+  /* Verlaufsgrafik */
+  svg.chart { display: block; width: 100%; height: auto; }
+  svg.chart text { fill: var(--muted); font: 10px var(--f-body); font-variant-numeric: tabular-nums; }
+  svg.chart .pt { cursor: pointer; outline: none; }
+  svg.chart .val { fill: var(--text); font: 500 11px var(--f-num); paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+  svg.chart.many .pt:not(.last) .val { display: none; }
+  svg.chart.many .pt:hover .val, svg.chart.many .pt.on .val, svg.chart.many .pt:focus-visible .val { display: inline; }
+</style>
+</head>
+<body>
+
+<div class="gutter banner" id="banner"></div>
+<header class="gutter" id="hdr" hidden></header>
+<main class="gutter" id="app"></main>
+<div id="modal"></div>
+<div class="timer" id="timer" hidden role="timer" aria-label="Pausen-Timer">
+  <button id="tToggle" aria-label="Timer starten">▶</button><button id="tTime" aria-label="Timer starten oder anhalten">0:00</button><button id="tReset" aria-label="Timer zurücksetzen">↺</button>
+</div>
+<div id="layer2"></div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut }
+  from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, setDoc, deleteDoc, onSnapshot }
+  from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+// Firebase-Projekt (diese Angaben sind öffentlich; geschützt werden die Daten durch Login + Firestore-Regeln)
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyBh58Opo0diKNsnuP5LKkttzrhXuUA8S9g',
+  authDomain: 'krafttagebuch.firebaseapp.com',
+  projectId: 'krafttagebuch',
+  storageBucket: 'krafttagebuch.firebasestorage.app',
+  messagingSenderId: '762875159655',
+  appId: '1:762875159655:web:a0c948ff3670e7864760c2',
+};
+
+/* Datenmodell (kompatibel mit älteren Versionen; alte Felder wie exercise.unit bleiben erhalten, werden aber nicht mehr genutzt):
+   state = { plans: Plan[], customExercises: string[], weights: { 'YYYY-MM-DD': kg }, profile?: { height: cm, age: Jahre } }
+   Plan  = { id, name, color?, created, sample?, exercises: [{ id, name, sets }],   // color: Hex aus PLAN_COLORS
+             sessions: [{ id, date: 'YYYY-MM-DD', created, values: { [exerciseId]: (string|null)[] } }],   // Satzwert: Zahl als Text oder 'x' (= gemacht, ohne Zahl)
+             progressions: [{ id, exId, sid, text }] }   // „ab Training sid ist Übung exId schwerer“
+   Speicher: Firebase Firestore (users/<uid>/data/plan_<planId>, /_meta und /_weights), offline über den Firestore-Cache. */
+
+// Planfarben zur Auswahl (16 Vorgaben + eigene Farbe über den Farbwähler). Ziffern im Kalender werden je nach Helligkeit
+// weiß oder dunkel gesetzt (inkOn), damit auch helle Farben wie Gelb lesbar bleiben.
+const PLAN_COLORS = [['#1d5fd1', 'Blau'], ['#0b8ed6', 'Himmelblau'], ['#0f8b8d', 'Petrol'], ['#12b886', 'Türkis'],
+  ['#2f9e44', 'Grün'], ['#6b8e23', 'Oliv'], ['#f2b705', 'Gelb'], ['#e8590c', 'Orange'],
+  ['#c92a2a', 'Rot'], ['#d6336c', 'Pink'], ['#ae3ec9', 'Magenta'], ['#7048e8', 'Violett'],
+  ['#364fc7', 'Indigo'], ['#8d5524', 'Braun'], ['#495a73', 'Schiefer'], ['#212529', 'Schwarz']];
+// Pläne ohne gespeicherte Farbe bekommen wie bisher eine aus der ursprünglichen 8er-Reihe (damit sich nichts verschiebt)
+const FALLBACK_COLORS = ['#1d5fd1', '#0f8b8d', '#2f9e44', '#7048e8', '#d6336c', '#e8590c', '#c92a2a', '#495a73'];
+const planColor = p => p.color || FALLBACK_COLORS[Math.max(0, state.plans.indexOf(p)) % FALLBACK_COLORS.length];
+const inkOn = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return 0.299 * r + 0.587 * g + 0.114 * b > 165 ? '#0e1a2b' : '#fff'; };
+const dot = p => `<span class="dot" style="background:${planColor(p)}" aria-hidden="true"></span>`;
+
+const PRESETS = ['Liegestütze', 'Klimmzüge', 'Dips', 'Bankdrücken', 'Schulterdrücken', 'Rudern (Langhantel)', 'Rudern (Kurzhantel)',
+  'Latzug', 'Bizepscurls', 'Trizepsdrücken', 'Seitheben', 'Butterfly', 'Face Pulls', 'Kniebeugen', 'Kreuzheben', 'Ausfallschritte',
+  'Beinpresse', 'Rumänisches Kreuzheben', 'Hip Thrust', 'Wadenheben', 'Bulgarian Split Squats', 'Beinstrecker', 'Beinbeuger',
+  'Plank', 'Crunches', 'Beinheben (hängend)', 'Russian Twists', 'Ab Wheel', 'Seitstütz'];
+
+// ---------- Helfer ----------
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const isoOf = d => { d = new Date(d); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const today = () => isoOf(new Date());
+const fmtDate = (iso, opts = { day: '2-digit', month: '2-digit' }) => new Date(iso + 'T12:00:00').toLocaleDateString('de-DE', opts);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
+const fmtNum = n => (Math.round(n * 10) / 10).toLocaleString('de-DE');
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const planById = id => state.plans.find(p => p.id === id);
+const sortedSessions = p => [...p.sessions].sort((a, b) => a.date.localeCompare(b.date) || a.created - b.created);
+
+const hasData = (plan, exId) => plan.sessions.some(s => (s.values[exId] || []).some(v => v != null && v !== ''));
+
+// Progressionen in Trainingsreihenfolge, mit Datum und Position (idx) ihres Trainings
+function progsOf(plan) {
+  const order = sortedSessions(plan), pos = new Map(order.map((s, i) => [s.id, i]));
+  return (plan.progressions || []).filter(p => pos.has(p.sid))
+    .map(p => ({ ...p, idx: pos.get(p.sid), date: order[pos.get(p.sid)].date }))
+    .sort((a, b) => a.idx - b.idx);
+}
+
+// ---------- Speicher: Firebase – Login (E-Mail/Passwort) + Firestore mit Offline-Cache ----------
+// Jede Änderung wird sofort lokal gespeichert (funktioniert auch ohne Netz) und von Firestore automatisch
+// hochgeladen, sobald wieder Verbindung besteht. Andere Geräte bekommen Änderungen live über onSnapshot.
+// Ablage: users/<uid>/data/plan_<planId> | _meta | _weights – gleiches Format wie in der Artefakt-Version,
+// darum lassen sich deren Backups direkt importieren. Zugriff nur für den eingeloggten Nutzer (Firestore-Regeln).
+const fbApp = initializeApp(FIREBASE_CONFIG);
+const auth = getAuth(fbApp);
+const fs = initializeFirestore(fbApp, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const emptyState = () => ({ plans: [], customExercises: [], weights: {} });
+
+let state = emptyState();
+let user = null, loaded = false, unsubscribe = null, renderPending = false;
+const dirty = new Set();
+
+function writeDoc(key) {
+  const ref = doc(fs, 'users', user.uid, 'data', key.startsWith('_') ? key : 'plan_' + key);
+  const plan = planById(key);
+  if (key === '_meta') return setDoc(ref, { customExercises: state.customExercises, profile: state.profile || null });
+  if (key === '_weights') return setDoc(ref, { entries: state.weights });
+  return plan ? setDoc(ref, { json: JSON.stringify(plan), order: plan.created || 0 }) : deleteDoc(ref); // Plan weg → Dokument löschen
+}
+function save(key) { // key: Plan-ID, '_meta' oder '_weights'; gesammelte Schlüssel (z. B. nach Import) gehen mit
+  if (key) dirty.add(key);
+  if (!user) return;
+  for (const k of dirty) writeDoc(k).catch(e => toast(`Speichern fehlgeschlagen: ${e.message}`));
+  dirty.clear();
+}
+function listen(uid) {
+  unsubscribe = onSnapshot(collection(fs, 'users', uid, 'data'), snap => {
+    if (loaded && snap.metadata.hasPendingWrites) return; // eigene, noch nicht bestätigte Änderung – steht schon im state
+    const next = emptyState();
+    snap.docs.forEach(d => {
+      const data = d.data();
+      if (d.id === '_meta') { next.customExercises = data.customExercises || []; if (data.profile) next.profile = data.profile; }
+      else if (d.id === '_weights') next.weights = data.entries || {};
+      else { try { next.plans.push(JSON.parse(data.json)); } catch (e) {} }
+    });
+    next.plans.sort((a, b) => (a.created || 0) - (b.created || 0));
+    state = next; loaded = true;
+    // Änderungen von einem anderen Gerät nicht mitten im Eintippen anzeigen, sondern sobald das Feld verlassen wird
+    if (document.activeElement?.matches('input, select')) renderPending = true; else render(true);
+  }, e => toast(`Synchronisierung gestört: ${e.message}`));
+}
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (renderPending && !document.activeElement?.matches('input, select')) { renderPending = false; render(true); }
+}));
+
+// ---------- Anmeldung ----------
+const AUTH_ERRORS = {
+  'auth/invalid-email': 'Diese E-Mail-Adresse ist ungültig.',
+  'auth/invalid-credential': 'E-Mail oder Passwort stimmt nicht.',
+  'auth/wrong-password': 'E-Mail oder Passwort stimmt nicht.',
+  'auth/user-not-found': 'E-Mail oder Passwort stimmt nicht.',
+  'auth/email-already-in-use': 'Für diese E-Mail gibt es schon ein Konto – bitte anmelden.',
+  'auth/weak-password': 'Das Passwort braucht mindestens 6 Zeichen.',
+  'auth/missing-password': 'Bitte ein Passwort eingeben.',
+  'auth/too-many-requests': 'Zu viele Versuche. Bitte kurz warten.',
+  'auth/network-request-failed': 'Keine Verbindung. Für die erste Anmeldung braucht es Internet.',
+};
+function renderLogin() {
+  $hdr.hidden = true; $timer.hidden = true;
+  $app.innerHTML = `<form class="card section-body login" id="login" novalidate>
+    <h2>Anmelden</h2>
+    <input type="email" id="lEmail" placeholder="E-Mail" autocomplete="email" aria-label="E-Mail" required>
+    <input type="password" id="lPass" placeholder="Passwort" autocomplete="current-password" aria-label="Passwort" required>
+    <p class="login-msg" id="lMsg" role="alert" hidden></p>
+    <button class="primary" type="submit">Anmelden</button>
+    <div class="actions"><button type="button" id="lNew">Konto erstellen</button><button type="button" class="plain" id="lReset">Passwort vergessen</button></div>
+  </form>`;
+  const email = () => $('#lEmail').value.trim(), pass = () => $('#lPass').value;
+  const msg = (text, ok) => { const m = $('#lMsg'); m.hidden = !text; m.textContent = text || ''; m.classList.toggle('ok', !!ok); };
+  const fail = e => msg(AUTH_ERRORS[e.code] || e.message);
+  $('#login').onsubmit = e => { e.preventDefault(); msg(''); signInWithEmailAndPassword(auth, email(), pass()).catch(fail); };
+  $('#lNew').onclick = () => { msg(''); createUserWithEmailAndPassword(auth, email(), pass()).catch(fail); };
+  $('#lReset').onclick = () => {
+    if (!email()) return msg('Bitte zuerst die E-Mail-Adresse eingeben.');
+    sendPasswordResetEmail(auth, email()).then(() => msg('E-Mail zum Zurücksetzen ist unterwegs.', true)).catch(fail);
+  };
+}
+onAuthStateChanged(auth, u => {
+  unsubscribe?.(); unsubscribe = null;
+  user = u; loaded = false; state = emptyState();
+  if (u) { $app.innerHTML = '<p class="muted-center">Lädt …</p>'; listen(u.uid); } else render();
+});
+
+// ---------- Rahmen: Ansichten, Sheets, Rückfrage, Hinweis ----------
+let view = { name: 'home' };
+const $hdr = $('#hdr'), $app = $('#app'), $modal = $('#modal'), $layer2 = $('#layer2');
+// Banner einmal aufbauen (LOGO steht weiter unten, wird aber erst beim Start gebraucht)
+function renderBanner() {
+  $('#banner').innerHTML = `<button class="brand" id="home" aria-label="Krafttagebuch – zur Startseite">${LOGO}<span>Krafttagebuch</span></button>
+    <button class="icon" id="backup" aria-label="Konto und Backup">⋯</button>`;
+  $('#home').onclick = () => go({ name: 'home' });
+  $('#backup').onclick = openBackup;
+}
+
+function go(v) {
+  if (v.name === 'plan' && !v.from && view.name !== 'plan') v.from = { name: view.name }; // Zurück führt dorthin
+  view = v; render(); window.scrollTo(0, 0);
+}
+function render(keepSheet) {
+  if (!keepSheet) closeSheet();
+  if (!user) return renderLogin();
+  if (!loaded) return;
+  if (view.name === 'plan' && !planById(view.id)) view = { name: 'home' };
+  if (view.name === 'home') renderHome();
+  else if (view.name === 'plan') renderPlan(planById(view.id));
+  else renderSection(view.name);
+}
+function sheet(title, body) {
+  const scroll = $('.sheet', $modal)?.scrollTop || 0;
+  $modal.innerHTML = `<div class="backdrop"><div class="sheet gutter" role="dialog" aria-label="${esc(title)}">
+    <div class="sheet-head"><h2>${esc(title)}</h2><button class="icon" data-close aria-label="Schließen">✕</button></div>${body}</div></div>`;
+  const el = $('.sheet', $modal);
+  el.scrollTop = scroll;
+  $('[data-close]', el).onclick = closeSheet;
+  return el;
+}
+function closeSheet() { $modal.innerHTML = ''; }
+$modal.addEventListener('click', e => { if (e.target.classList.contains('backdrop')) closeSheet(); });
+
+function ask(message, okLabel) { // eigene Rückfrage statt confirm(), passend zum Design
+  return new Promise(resolve => {
+    $layer2.innerHTML = `<div class="backdrop" style="z-index:60"><div class="sheet gutter" role="alertdialog">
+      <p style="margin:4px 0;font-size:17px">${esc(message)}</p>
+      <div class="actions"><button id="no">Abbrechen</button><button id="yes" class="danger solid">${esc(okLabel)}</button></div></div></div>`;
+    const done = v => { $layer2.innerHTML = ''; resolve(v); };
+    $('#no', $layer2).onclick = () => done(false);
+    $('#yes', $layer2).onclick = () => done(true);
+  });
+}
+let toastTimer;
+function toast(msg) {
+  let t = $('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+  t.textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 3200);
+}
+
+// ---------- Start: Pläne + Kalender ----------
+let calMonth = (() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); })();
+
+function sessionsByDate() {
+  const map = {};
+  state.plans.forEach(plan => plan.sessions.forEach(session => (map[session.date] ||= []).push({ plan, session })));
+  return map;
+}
+
+// Anzahl Trainings je Plan (mit Farbpunkt); filter wählt die Trainings, z. B. nur den angezeigten Monat
+// Anzeige im Kalender umschaltbar: alle Trainings je Plan oder nur die im angezeigten Monat (nur in diesem Browser gemerkt)
+const COUNT_KEY = 'krafttagebuch.countMode';
+let countMode = (() => { try { return localStorage.getItem(COUNT_KEY) || 'month'; } catch (e) { return 'month'; } })();
+const countsHTML = filter => state.plans.length ? `<div class="counts">${state.plans.map(p =>
+  `<span>${dot(p)}${esc(p.name)}: <b>${p.sessions.filter(filter).length}</b></span>`).join('')}</div>` : '';
+
+// Videos: direkt in der App eingebettet (YouTube-Player mit Vollbild). Neues Video: Eintrag mit der ID aus der
+// YouTube-Adresse (…watch?v=<id>) und einem Titel ergänzen.
+const VIDEOS = [
+  { id: 'RxL5C8r5i8o', title: 'HIIT Training – Sascha Huber – 30 min' },
+  { id: 'OU9OpJIFt0Y', title: 'Beine – Sascha Huber – 5 min' },
+];
+
+// Logo: Hantel über steigender Linie – Kraft + Fortschritt
+const LOGO = `<svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+  <rect width="40" height="40" rx="11" fill="#fff" fill-opacity=".16"/>
+  <g fill="#fff"><rect x="7" y="11" width="4" height="14" rx="1.5"/><rect x="11.5" y="13.5" width="3" height="9" rx="1"/>
+    <rect x="14.5" y="17" width="11" height="2" rx="1"/>
+    <rect x="25.5" y="13.5" width="3" height="9" rx="1"/><rect x="29" y="11" width="4" height="14" rx="1.5"/></g>
+  <path d="M8 32 L16 28.5 L22 30 L32 25" fill="none" stroke="#7fb2ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+
+// ---------- Startseite: vier Kacheln; jede öffnet ihren Bereich als eigene Seite ----------
+const SECTIONS = { plans: 'Trainingspläne', weight: 'Gewicht', cal: 'Kalender', videos: 'Videos' };
+const TILE_ICONS = {
+  plans: '<path d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  weight: '<path d="M4 18 L9 12 L13 15 L20 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  cal: '<rect x="4" y="5.5" width="16" height="14" rx="2.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 10h16M9 3.5v4M15 3.5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  videos: '<rect x="3.5" y="6" width="17" height="12" rx="3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M10.5 9.5v5l4.5-2.5z" fill="currentColor"/>'
+};
+function tileHTML(key, value, sub) {
+  return `<button class="card tile" data-section="${key}">
+    <span class="tile-lbl"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${TILE_ICONS[key]}</svg>${SECTIONS[key]}</span>
+    <span class="tile-val">${value}</span><span class="tile-sub">${sub}</span></button>`;
+}
+function renderHome() {
+  $hdr.hidden = true; // Startseite: nur das Banner
+  $timer.hidden = true;
+  const now = new Date(), monthKey = today().slice(0, 7);
+  const lastW = Object.keys(state.weights).sort().at(-1), bmi = currentBmi();
+  const thisMonth = state.plans.reduce((n, p) => n + p.sessions.filter(s => s.date.startsWith(monthKey)).length, 0);
+  const lastDate = state.plans.flatMap(p => p.sessions.map(s => s.date)).sort().at(-1);
+  $app.innerHTML = `<div class="tiles">
+    ${tileHTML('plans', state.plans.length,
+      state.plans.length ? `<span class="tile-dots">${state.plans.map(dot).join('')}</span>` : 'Noch kein Plan')}
+    ${tileHTML('weight', lastW ? `${fmtNum(state.weights[lastW])}<small> kg</small>` : '–',
+      bmi == null ? 'Noch kein Eintrag' : `BMI ${fmtNum(bmi)}`)}
+    ${tileHTML('cal', thisMonth, `im ${now.toLocaleDateString('de-DE', { month: 'long' })}${lastDate ? `<br>zuletzt ${fmtDate(lastDate)}` : ''}`)}
+    ${tileHTML('videos', VIDEOS.length, esc(VIDEOS.map(v => v.title.split(' – ')[0]).join(', ')))}
+  </div>`;
+  if (!state.plans.length && !Object.keys(state.weights).length)
+    $app.insertAdjacentHTML('beforeend', `<button class="card import-hint" id="importHint">Daten aus der bisherigen App übernehmen: Backup importieren</button>`);
+  $('#importHint')?.addEventListener('click', openBackup);
+  $$('[data-section]').forEach(b => b.onclick = () => go({ name: b.dataset.section }));
+}
+
+// Bereichsseite: Kopfzeile mit Zurück, Titel und ggf. „+“; Inhalt wie zuvor in den aufklappbaren Fenstern
+function renderSection(name) {
+  const action = { plans: ['newPlan', 'Neuer Plan'], weight: ['wNew', 'Gewicht eintragen'] }[name];
+  document.body.append($timer); $timer.hidden = true; // Timer gehört nur in die Trainingstabelle
+  $hdr.hidden = false; $hdr.className = 'gutter';
+  $hdr.innerHTML = `<button class="icon" id="back" aria-label="Zurück">‹</button><h1>${SECTIONS[name]}</h1>
+    ${action ? `<button class="icon" id="${action[0]}" aria-label="${action[1]}" style="color:var(--accent)">+</button>` : ''}`;
+  $('#back').onclick = () => go({ name: 'home' });
+  ({ plans: renderPlansSection, weight: renderWeightSection, cal: renderCalSection, videos: renderVideosSection })[name]();
+  bindChartPoints($app);
+}
+// Je Plan eine Kachel (Farbstreifen oben): Name, Anzahl Trainings, letztes Training. Tippen öffnet den Plan direkt.
+function renderPlansSection() {
+  $app.innerHTML = state.plans.length ? `<div class="tiles">${state.plans.map(p => {
+    const last = sortedSessions(p).at(-1);
+    return `<button class="card tile plan-tile" data-id="${p.id}" style="--c:${planColor(p)}">
+      <span class="tile-name">${esc(p.name)}</span><span class="tile-val">${p.sessions.length}</span>
+      <span class="tile-sub">${p.sessions.length === 1 ? 'Training' : 'Trainings'}${last ? `<br>zuletzt ${fmtDate(last.date)}` : ''}</span></button>`;
+  }).join('')}</div>` : '<div class="card plans-empty">Noch kein Plan.</div>';
+  $('#newPlan').onclick = () => openPlanEditor(null);
+  $$('.plan-tile').forEach(b => b.onclick = () => go({ name: 'plan', id: b.dataset.id }));
+}
+function renderWeightSection() {
+  $app.innerHTML = `<section class="card section-body">
+    <div class="wtop">${weightStatsHTML()}${bmiHTML()}</div>
+    ${weightRangeHTML()}
+    ${weightChart(wView.range, { w: cardW(), h: 180 })}
+    ${regressionInfoHTML()}
+    <button class="plain" id="weights" style="justify-self:start;margin-left:-10px">Alle Einträge</button>
+  </section>`;
+  $('#wNew').onclick = openWeightEntry;
+  $('#weights').onclick = openWeights;
+  $('#bmi').onclick = openProfile;
+  $$('[data-wrange]').forEach(b => b.onclick = () => { wView.range = b.dataset.wrange === 'all' ? Infinity : +b.dataset.wrange; saveWView(); render(); });
+  $$('[data-wline]').forEach(b => b.onclick = () => { wView.line = b.dataset.wline; saveWView(); render(); });
+  // Erklärung nur auf Wunsch: Tippen auf ⓘ blendet sie ein/aus, mit Maus reicht Darüberfahren
+  const info = $('#wInfo'), how = $('#wHow');
+  if (info && how) {
+    const show = on => { how.hidden = !on; info.setAttribute('aria-expanded', on); info.classList.toggle('on', on); };
+    let pinned = false;
+    info.onclick = () => { pinned = !pinned; show(pinned); };
+    if (matchMedia('(hover: hover)').matches) { info.onmouseenter = () => show(true); info.onmouseleave = () => show(pinned); }
+  }
+}
+// Farbe eines Trainingstags: eine Planfarbe, bei mehreren Plänen diagonale Streifen (einer je Plan)
+function dayStyle(plansOfDay) {
+  const colors = plansOfDay.map(planColor);
+  const bg = colors.length > 1 ? `linear-gradient(135deg, ${colors.map((c, i) => `${c} ${i / colors.length * 100}% ${(i + 1) / colors.length * 100}%`).join(', ')})` : colors[0];
+  return `background:${bg};color:${inkOn(colors[0])}`;
+}
+// Kalender: „Monat“ zeigt einen Monat mit antippbaren Tagen, „Gesamt“ ein ganzes Jahr (12 Mini-Monate, ein Kästchen je Tag).
+function renderCalSection() {
+  const y = calMonth.getFullYear(), m = calMonth.getMonth(), byDate = sessionsByDate(), year = countMode === 'all';
+  const pad = n => String(n).padStart(2, '0');
+  const plansOn = iso => [...new Set((byDate[iso] || []).map(x => x.plan))];
+  const lead = (yy, mm) => (new Date(yy, mm, 1).getDay() + 6) % 7; // Woche beginnt am Montag
+
+  let body;
+  if (year) {
+    body = `<div class="year">${Array.from({ length: 12 }, (_, mm) => {
+      let cells = '<i></i>'.repeat(lead(y, mm));
+      for (let d = 1; d <= new Date(y, mm + 1, 0).getDate(); d++) {
+        const iso = `${y}-${pad(mm + 1)}-${pad(d)}`, ps = plansOn(iso), t = iso === today() ? ' today' : '';
+        cells += ps.length ? `<i class="yd${t}" style="${dayStyle(ps)}" title="${fmtDate(iso)}: ${esc(ps.map(p => p.name).join(', '))}"></i>` : `<i class="yd${t}"></i>`;
+      }
+      const name = new Date(y, mm, 1).toLocaleDateString('de-DE', { month: 'long' });
+      const current = today().startsWith(`${y}-${pad(mm + 1)}`) ? ' current' : '';
+      return `<button class="ym${current}" data-month="${mm}" aria-label="${name} ${y} öffnen"><span>${name}</span><span class="ygrid">${cells}</span></button>`;
+    }).join('')}</div>`;
+  } else {
+    let days = '<span></span>'.repeat(lead(y, m));
+    for (let d = 1; d <= new Date(y, m + 1, 0).getDate(); d++) {
+      const iso = `${y}-${pad(m + 1)}-${pad(d)}`, t = iso === today() ? ' today' : '', ps = plansOn(iso);
+      days += ps.length ? `<button class="day${t}" data-date="${iso}" style="${dayStyle(ps)}" aria-label="${fmtDate(iso, { day: 'numeric', month: 'long' })}: ${esc(ps.map(p => p.name).join(', '))}">${d}</button>`
+        : `<div class="day${t}">${d}</div>`;
+    }
+    body = `<div class="cal-grid">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(w => `<span>${w}</span>`).join('')}${days}</div>`;
+  }
+
+  $app.innerHTML = `<section class="card section-body">
+    ${state.plans.length ? `<div class="seg count-mode" role="group" aria-label="Ansicht">${[['month', calMonth.toLocaleDateString('de-DE', { month: 'long' })], ['all', 'Gesamt']]
+      .map(([k, l]) => `<button data-count="${k}" class="${countMode === k ? 'on' : ''}" aria-pressed="${countMode === k}">${l}</button>`).join('')}</div>` : ''}
+    ${countsHTML(year ? () => true : s => s.date.startsWith(`${y}-${pad(m + 1)}`))}
+    <div class="cal-head"><h2>${year ? y : calMonth.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })}</h2>
+      <button class="plain" id="prev" aria-label="${year ? 'Vorheriges Jahr' : 'Vorheriger Monat'}">‹</button><button class="plain" id="next" aria-label="${year ? 'Nächstes Jahr' : 'Nächster Monat'}">›</button></div>
+    ${body}
+  </section>`;
+
+  const setMode = mode => { countMode = mode; try { localStorage.setItem(COUNT_KEY, countMode); } catch (e) {} render(); };
+  $$('[data-count]').forEach(b => b.onclick = () => setMode(b.dataset.count));
+  $('#prev').onclick = () => { calMonth = year ? new Date(y - 1, m, 1) : new Date(y, m - 1, 1); render(); };
+  $('#next').onclick = () => { calMonth = year ? new Date(y + 1, m, 1) : new Date(y, m + 1, 1); render(); };
+  $$('button.day').forEach(b => b.onclick = () => openDay(b.dataset.date));
+  $$('[data-month]').forEach(b => b.onclick = () => { calMonth = new Date(y, +b.dataset.month, 1); setMode('month'); }); // Monat antippen → Monatsansicht
+}
+// Je Video eine Kachel; Titel „Name – Kanal – Dauer“ wird in Name (groß) und Rest (klein) geteilt. Öffnet YouTube im Browser.
+// Je Video eine Karte mit eingebettetem Player; Titel „Name – Kanal – Dauer“ als Überschrift und Zusatzzeile
+function renderVideosSection() {
+  $app.innerHTML = VIDEOS.map(v => {
+    const [name, ...rest] = v.title.split(' – ');
+    return `<section class="card video-card"><div class="video-frame">
+      <iframe src="https://www.youtube-nocookie.com/embed/${v.id}?rel=0&playsinline=1" title="${esc(v.title)}" loading="lazy"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe></div>
+      <div class="video-meta"><span class="tile-name">${esc(name)}</span><span class="tile-sub">${esc(rest.join(' · '))}</span></div></section>`;
+  }).join('');
+}
+
+// ---------- Gewicht ----------
+function setWeight(iso, raw) {
+  const kg = num(raw), weights = { ...state.weights };
+  if (kg == null) delete weights[iso]; else weights[iso] = kg;
+  state.weights = weights; save('_weights');
+}
+// Zeitraum in Tagen: alle Messungen der letzten `days` Kalendertage, heute mitgezählt (Infinity = alle). Sortiert.
+const weightDatesIn = days => Object.keys(state.weights).sort()
+  .filter(d => days === Infinity || d >= isoOf(Date.now() - (days - 1) * 864e5));
+// Durchschnitt und Differenz (neueste − älteste Messung) über dieselben Messungen, die die Grafik zeigt:
+// alle Messungen im gewählten Zeitraum (Alle / letzte 30 / 14 / 7 Tage).
+function weightStatsHTML() {
+  const vals = weightDatesIn(wView.range).map(d => state.weights[d]);
+  const label = wView.range === Infinity ? 'alle' : `${wView.range} Tage`;
+  const avg = vals.length ? vals.reduce((x, y) => x + y, 0) / vals.length : null, diff = vals.length > 1 ? vals.at(-1) - vals[0] : null;
+  return `<div class="wstat"><span>Ø ${label}</span><b>${avg == null ? '–' : fmtNum(avg)}</b></div>
+    <div class="wstat"><span>Δ ${label}</span><b>${diff == null ? '–' : (diff > 0 ? '+' : diff < 0 ? '−' : '±') + fmtNum(Math.abs(diff))}</b></div>`;
+}
+// Zeitraum der Gewichtsgrafik in Tagen (Alle / 30 / 14 / 7). Reine Ansichtssache, darum nur in diesem Browser
+// gespeichert. Standard: 30 Tage.
+const WVIEW_KEY = 'krafttagebuch.weightView', TREND_SIDE = 2; // Mittelwert: je 2 Messungen davor und danach
+// line: welche Trendlinie die Grafik zeigt – 'avg' (gleitender Mittelwert) oder 'reg' (lineare Regression)
+const wView = (() => { try { const v = JSON.parse(localStorage.getItem(WVIEW_KEY)); if (v) return { range: v.range === 'all' ? Infinity : v.range, line: v.line || 'avg' }; } catch (e) {} return { range: 30, line: 'avg' }; })();
+const saveWView = () => { try { localStorage.setItem(WVIEW_KEY, JSON.stringify({ range: wView.range === Infinity ? 'all' : wView.range, line: wView.line })); } catch (e) {} };
+function weightRangeHTML() {
+  if (Object.keys(state.weights).length < 2) return '';
+  return `<div class="wrange"><div class="seg" role="group" aria-label="Zeitraum">${[['all', 'Alle'], [30, '30'], [14, '14'], [7, '7']].map(([v, l]) =>
+    `<button data-wrange="${v}" class="${(v === 'all' ? Infinity : v) === wView.range ? 'on' : ''}" aria-label="${v === 'all' ? 'Alle Messungen' : `Letzte ${v} Tage`}">${l}</button>`).join('')}</div></div>
+    <div class="wrange"><div class="seg" role="group" aria-label="Trendlinie">${[['avg', 'Gleitender Ø'], ['reg', 'Regression']].map(([k, l]) =>
+      `<button data-wline="${k}" class="${wView.line === k ? 'on' : ''}" aria-pressed="${wView.line === k}">${l}</button>`).join('')}</div>
+      <button class="info-btn" id="wInfo" aria-label="Wie wird das berechnet?" aria-expanded="false" aria-controls="wHow">i</button></div>`;
+}
+// Tage seit der ersten Messung (Datum als UTC-Mitternacht, darum immer ganze Tage)
+const dayOffsets = dates => dates.map(d => (Date.parse(d) - Date.parse(dates[0])) / 864e5);
+// Lineare Regression (kleinste Quadrate) über die angezeigten Messungen. x = Tage seit der ersten angezeigten Messung,
+// passend zur Zeitachse der Gewichtsgrafik – die Gerade ist dort gerade und b sind echte kg pro Tag.
+// Liefert b (Regressionskoeffizient, kg/Tag), Achsenabschnitt a, Bestimmtheitsmaß R² und die Werte je Messung.
+function weightRegression(dates) {
+  if (dates.length < 2) return null;
+  const xs = dayOffsets(dates), ys = dates.map(d => state.weights[d]);
+  const n = xs.length, mx = xs.reduce((a, b) => a + b) / n, my = ys.reduce((a, b) => a + b) / n;
+  const sxx = xs.reduce((s, x) => s + (x - mx) ** 2, 0), sxy = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0);
+  const b = sxy / sxx, a = my - b * mx, fit = xs.map(x => a + b * x);
+  const sst = ys.reduce((s, y) => s + (y - my) ** 2, 0), sse = ys.reduce((s, y, i) => s + (y - fit[i]) ** 2, 0);
+  return { a, b, r2: sst ? 1 - sse / sst : 1, fit };
+}
+const fmtSigned = (n, digits) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n).toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+// Kennzahlen der Trendlinie plus kurze Erklärung, wie sie zustande kommen (je nach gewählter Linie)
+function regressionInfoHTML() {
+  if (Object.keys(state.weights).length < 2) return '';
+  if (wView.line !== 'reg') return `<p class="reg-info" id="wHow" hidden><b class="how">Gleitender Ø</b> Jeder Punkt der gestrichelten Linie ist der Durchschnitt aus 5 Messungen:
+    dieser, den 2 davor und den 2 danach. Am Anfang und Ende fehlen Nachbarn, dann zählen nur die vorhandenen. So werden Tagesschwankungen geglättet.</p>`;
+  const reg = weightRegression(weightDatesIn(wView.range)); // null bei weniger als 2 Messungen im Zeitraum
+  return `${reg ? `<p class="reg-info">Regressionskoeffizient <b>b = ${fmtSigned(reg.b, 3)} kg/Tag</b> (${fmtSigned(reg.b * 7, 2)} kg/Woche) · R² = ${reg.r2.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>` : ''}
+    <p class="reg-info" id="wHow" hidden><b class="how">Regression</b> Die Gerade wird so durch alle angezeigten Messungen gelegt, dass die Abstände der Punkte zur Linie
+    insgesamt möglichst klein sind. <b class="how">b</b> ist ihre Steigung: so viel kg kommen im Schnitt pro Tag dazu (+) oder weg (−).
+    <b class="how">R²</b> zeigt, wie gut sie passt: 1 = alle Punkte liegen auf der Linie, 0 = kein Trend erkennbar.</p>`;
+}
+// Gleitender Mittelwert (zentriert), immer eingezeichnet: für jede Messung der Durchschnitt aus ihr, den 2 davor und den
+// 2 danach – über die ganze Reihe gerechnet. Am Rand (erste/letzte Messungen) zählen die vorhandenen Nachbarn, also 3–4 Werte.
+function weightChart(days, size = {}) { // days: Zeitraum in Tagen (Infinity = alle)
+  const dates = Object.keys(state.weights).sort(), all = dates.map(d => state.weights[d]);
+  const from = dates.length - weightDatesIn(days).length; // die Messungen im Zeitraum sind das Ende der sortierten Reihe
+  const data = dates.slice(from).map(date => ({ date, y: state.weights[date], level: 0 }));
+  if (!data.length) return `<p class="reg-info">Keine Messung in diesem Zeitraum.</p>`;
+  const xs = dayOffsets(dates.slice(from)); // x-Achse nach Kalendertagen: Lücken zwischen Messungen sind sichtbar
+  if (wView.line === 'reg') { // Regressionsgerade über die angezeigten Messungen
+    const reg = weightRegression(dates.slice(from));
+    return chartSVG(data, [], 1, { ...size, xs, trend: reg?.fit || null, trendSolid: true });
+  }
+  const trend = data.length > 1 ? data.map((_, i) => {
+    const j = from + i, win = all.slice(Math.max(0, j - TREND_SIDE), j + TREND_SIDE + 1);
+    return win.reduce((a, b) => a + b, 0) / win.length;
+  }) : null;
+  return chartSVG(data, [], 1, { ...size, xs, trend });
+}
+// Neues Gewicht: Datum ist heute vorbelegt und änderbar; ein vorhandener Wert für das Datum wird vorgefüllt und überschrieben.
+// ---------- BMI = kg / (Größe in m)², Kategorien nach WHO für Erwachsene ----------
+const profile = () => ({ height: 177, age: 30, ...state.profile }); // Standard: 177 cm, 30 Jahre
+const BMI_MIN = 15, BMI_MAX = 35; // Bereich der Skala
+const BMI_CLASSES = [[18.5, 'Untergewicht', '#7aa7e6'], [25, 'Normalgewicht', '#2f9e44'], [30, 'Übergewicht', '#e8a33a'], [Infinity, 'Adipositas', '#c92a2a']];
+function currentBmi() {
+  const last = Object.keys(state.weights).sort().at(-1);
+  return last ? state.weights[last] / (profile().height / 100) ** 2 : null;
+}
+function bmiHTML() {
+  const bmi = currentBmi(), pos = v => (Math.min(Math.max(v, BMI_MIN), BMI_MAX) - BMI_MIN) / (BMI_MAX - BMI_MIN) * 100;
+  let from = BMI_MIN;
+  const segs = BMI_CLASSES.map(([to, , c]) => { const w = pos(to) - pos(from); from = to; return `<i style="width:${w}%;background:${c}"></i>`; }).join('');
+  return `<button class="bmi" id="bmi" aria-label="BMI ${bmi == null ? 'unbekannt' : fmtNum(bmi)}, Körperdaten ändern">
+    <b><small>BMI</small> ${bmi == null ? '–' : fmtNum(bmi)}</b>
+    <span class="bar">${segs}${bmi == null ? '' : `<em style="left:${pos(bmi)}%"></em>`}</span></button>`;
+}
+function openProfile() {
+  const pr = profile(), bmi = currentBmi(), cls = bmi == null ? null : BMI_CLASSES.find(([to]) => bmi < to);
+  const el = sheet('Körperdaten', `
+    ${bmi == null ? '' : `<p style="margin:0"><b style="font-family:var(--f-num)">BMI ${fmtNum(bmi)}</b> · <span style="color:${cls[2]};font-weight:600">${cls[1]}</span></p>`}
+    <div class="row wform"><input id="pHeight" inputmode="decimal" value="${pr.height}" aria-label="Größe in cm"><span style="flex:0 0 auto">cm</span>
+      <input id="pAge" inputmode="numeric" value="${pr.age}" aria-label="Alter in Jahren"><span style="flex:0 0 auto">Jahre</span></div>
+    <button class="primary" id="pSave">Speichern</button>`);
+  $('#pSave', el).onclick = () => {
+    const height = num($('#pHeight', el).value), age = num($('#pAge', el).value);
+    if (!(height > 50 && height < 260)) return $('#pHeight', el).focus();
+    if (!(age > 0 && age < 130)) return $('#pAge', el).focus();
+    state.profile = { height, age }; save('_meta'); render();
+  };
+}
+
+function openWeightEntry() {
+  const el = sheet('Gewicht eintragen', `
+    <div class="row wform"><input type="date" id="wDate" value="${today()}" max="${today()}" aria-label="Datum">
+      <input id="wKg" inputmode="decimal" placeholder="kg" aria-label="Gewicht in kg"></div>
+    <button class="primary" id="wSave">Speichern</button>`);
+  const date = $('#wDate', el), kg = $('#wKg', el);
+  const prefill = () => kg.value = state.weights[date.value] != null ? fmtNum(state.weights[date.value]) : '';
+  prefill(); date.onchange = prefill;
+  const saveEntry = () => {
+    if (num(kg.value) == null) return kg.focus();
+    setWeight(date.value || today(), kg.value); render();
+  };
+  $('#wSave', el).onclick = saveEntry;
+  kg.onkeydown = e => { if (e.key === 'Enter') saveEntry(); };
+  kg.focus();
+}
+function openWeights() {
+  const draw = () => {
+    const el = sheet('Gewicht', `
+      <div class="row"><input type="date" id="wDate" value="${today()}" aria-label="Datum"><input id="wKg" inputmode="decimal" placeholder="kg" aria-label="Gewicht"><button id="wAdd" aria-label="Eintragen">+</button></div>
+      ${weightChart(Infinity, { w: sheetW() })}
+      <div class="weights">${Object.keys(state.weights).sort().reverse().map(d => `<div><span>${fmtDate(d, { day: '2-digit', month: '2-digit', year: '2-digit' })}</span>
+        <b>${fmtNum(state.weights[d])} kg</b><button class="danger" data-wdel="${d}" aria-label="Löschen">✕</button></div>`).join('')}</div>`);
+    bindChartPoints(el);
+    const add = () => {
+      if (num($('#wKg', el).value) == null) return $('#wKg', el).focus();
+      setWeight($('#wDate', el).value || today(), $('#wKg', el).value); render(true); draw();
+    };
+    $('#wAdd', el).onpointerdown = e => e.preventDefault();
+    $('#wAdd', el).onclick = add;
+    $('#wKg', el).onkeydown = e => { if (e.key === 'Enter') add(); };
+    $$('[data-wdel]', el).forEach(b => b.onclick = () => { setWeight(b.dataset.wdel, ''); render(true); draw(); });
+  };
+  draw();
+}
+function openDay(iso) {
+  const list = sessionsByDate()[iso] || [];
+  if (list.length === 1) return go({ name: 'plan', id: list[0].plan.id, sid: list[0].session.id });
+  const el = sheet(fmtDate(iso, { weekday: 'long', day: 'numeric', month: 'long' }),
+    `<nav class="card list">${list.map((x, i) => `<button data-i="${i}">${dot(x.plan)}<span style="flex:1">${esc(x.plan.name)}</span></button>`).join('')}</nav>`);
+  $$('[data-i]', el).forEach(b => b.onclick = () => { const x = list[+b.dataset.i]; go({ name: 'plan', id: x.plan.id, sid: x.session.id }); });
+}
+
+// ---------- Plan anlegen / bearbeiten ----------
+function openPlanEditor(planId) {
+  const plan = planId ? planById(planId) : null;
+  const unused = PLAN_COLORS.map(c => c[0]).find(c => !state.plans.some(p => planColor(p) === c)) || PLAN_COLORS[0][0];
+  const draft = { name: plan ? plan.name : '', color: plan ? planColor(plan) : unused, exercises: plan ? plan.exercises.map(e => ({ ...e })) : [] };
+
+  function draw() {
+    const picked = new Set(draft.exercises.map(e => e.name));
+    const all = [...new Set([...PRESETS, ...state.customExercises])];
+    const el = sheet(plan ? 'Plan bearbeiten' : 'Neuer Plan', `
+      <input type="text" id="pname" placeholder="Name" value="${esc(draft.name)}" aria-label="Name">
+      <div class="swatches" role="radiogroup" aria-label="Farbe">${PLAN_COLORS.map(([c, n]) =>
+        `<button role="radio" aria-checked="${c === draft.color}" aria-label="${n}" class="${c === draft.color ? 'on' : ''}" data-color="${c}" style="background:${c}"></button>`).join('')}${(() => {
+          const custom = !PLAN_COLORS.some(([c]) => c === draft.color);
+          return `<label class="${custom ? 'on' : ''}"${custom ? ` style="background:${draft.color}"` : ''} title="Eigene Farbe"><input type="color" id="pColor" value="${draft.color}" aria-label="Eigene Farbe wählen"></label>`;
+        })()}</div>
+      ${draft.exercises.length ? `<div class="picked">${draft.exercises.map((e, i) => `<div data-i="${i}">
+        <button class="move" data-up aria-label="Nach oben"${i === 0 ? ' disabled' : ''}>↑</button><button class="move" data-down aria-label="Nach unten"${i === draft.exercises.length - 1 ? ' disabled' : ''}>↓</button>
+        <span>${esc(e.name)}</span>
+        <button data-dec aria-label="Satz weniger">−</button><b aria-label="Sätze">${e.sets}×</b><button data-inc aria-label="Satz mehr">+</button>
+        <button class="danger" data-rm aria-label="Entfernen">✕</button></div>`).join('')}</div>` : ''}
+      <div class="row"><input type="text" id="custom" placeholder="Eigene Übung" aria-label="Eigene Übung" enterkeyhint="done"><button id="addCustom" aria-label="Hinzufügen">+</button></div>
+      <div class="chips">${all.map(n => `<button class="${picked.has(n) ? 'on' : ''}" data-ex="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+      <div class="actions">${plan ? '<button class="danger" id="del">Löschen</button>' : ''}<button class="primary" id="savePlan">Speichern</button></div>`);
+
+    $('#pname', el).oninput = e => draft.name = e.target.value;
+    $$('[data-color]', el).forEach(b => b.onclick = () => { draft.color = b.dataset.color; draw(); });
+    $('#pColor', el).onchange = e => { draft.color = e.target.value; draw(); }; // 'change' erst nach dem Schließen des Farbwählers
+    // Entfernen fragt nach, wenn die Übung in diesem Plan schon Werte hat
+    const remove = async i => {
+      const e = draft.exercises[i];
+      if (plan && hasData(plan, e.id) && !await ask(`„${e.name}“ hat schon eingetragene Werte. Übung trotzdem entfernen?`, 'Entfernen')) return;
+      draft.exercises.splice(i, 1); draw();
+    };
+    $$('.chips button', el).forEach(b => b.onclick = () => {
+      const i = draft.exercises.findIndex(e => e.name === b.dataset.ex);
+      if (i >= 0) return remove(i);
+      draft.exercises.push({ id: uid(), name: b.dataset.ex, sets: 3 }); draw();
+    });
+    const move = (i, d) => { const x = draft.exercises; [x[i], x[i + d]] = [x[i + d], x[i]]; draw(); }; // d = −1 hoch, +1 runter
+    $$('.picked > div', el).forEach(r => {
+      const i = +r.dataset.i, e = draft.exercises[i];
+      $('[data-dec]', r).onclick = () => { e.sets = Math.max(1, e.sets - 1); draw(); };
+      $('[data-inc]', r).onclick = () => { e.sets = Math.min(10, e.sets + 1); draw(); };
+      $('[data-rm]', r).onclick = () => remove(i);
+      $('[data-up]', r).onclick = () => move(i, -1);
+      $('[data-down]', r).onclick = () => move(i, 1);
+    });
+    const addCustom = () => {
+      const n = $('#custom', el).value.trim();
+      if (!n || draft.exercises.some(e => e.name === n)) return;
+      if (!PRESETS.includes(n) && !state.customExercises.includes(n)) { state.customExercises = [...state.customExercises, n]; save('_meta'); }
+      draft.exercises.push({ id: uid(), name: n, sets: 3 });
+      draw();
+    };
+    $('#addCustom', el).onpointerdown = e => e.preventDefault(); // Tastatur bleibt offen, der Tipp geht nicht verloren
+    $('#addCustom', el).onclick = addCustom;
+    $('#custom', el).onkeydown = e => { if (e.key === 'Enter') addCustom(); };
+    $('#savePlan', el).onclick = () => {
+      const name = draft.name.trim();
+      if (!name) return $('#pname', el).focus();
+      if (!draft.exercises.length) return $('#custom', el).focus();
+      if (plan) { Object.assign(plan, { name, color: draft.color, exercises: draft.exercises }); delete plan.sample; save(plan.id); render(); }
+      else {
+        const p = { id: uid(), name, color: draft.color, exercises: draft.exercises, sessions: [], progressions: [], created: Date.now() };
+        state.plans.push(p); save(p.id); go({ name: 'plan', id: p.id });
+      }
+    };
+    if (plan) $('#del', el).onclick = async () => {
+      if (!await ask(`„${plan.name}“ mit allen Einträgen löschen?`, 'Löschen')) return;
+      state.plans = state.plans.filter(p => p !== plan); save(plan.id); go({ name: 'home' });
+    };
+  }
+  draw();
+}
+
+// ---------- Plan: Trainingstabelle ----------
+function renderPlan(plan) {
+  $hdr.hidden = false;
+  document.body.style.setProperty('--plan', planColor(plan));
+  document.body.style.setProperty('--on-plan', inkOn(planColor(plan)));
+  $timer.hidden = false;
+  $hdr.className = 'gutter plan-view';
+  $hdr.innerHTML = `<button class="icon" id="back" aria-label="Zurück">‹</button><h1>${dot(plan)}<span style="overflow:hidden;text-overflow:ellipsis">${esc(plan.name)}</span></h1>
+    <button class="primary" id="xKey" aria-label="X eintragen (gemacht)">X</button><button class="plain" id="edit">Bearbeiten</button>`;
+  $hdr.append($timer); // dasselbe Timer-Element (mit seinen Handlern) wandert in die Kopfzeile
+  $('#back').onclick = () => go(view.from || { name: 'home' });
+  $('#edit').onclick = () => openPlanEditor(plan.id);
+
+  const sessions = sortedSessions(plan), progs = progsOf(plan);
+  const maxSets = Math.max(1, ...plan.exercises.map(e => e.sets));
+  const last = sessions[sessions.length - 1];
+  let rows = '';
+  for (const ex of plan.exercises) {
+    rows += `<tr><td class="name" data-ex="${ex.id}">${esc(ex.name)}</td>`;
+    for (const s of sessions) {
+      const vals = s.values[ex.id] || [], pg = progs.find(p => p.exId === ex.id && p.sid === s.id);
+      for (let i = 0; i < maxSets; i++) {
+        const cls = (i === 0 ? 'gs' : '') + (pg ? ' prog' : '');
+        if (i >= ex.sets) { rows += `<td class="none ${cls}"></td>`; continue; }
+        rows += `<td class="set ${cls}">${pg && i === 0 ? `<button class="mark" data-pid="${pg.id}" aria-label="${esc(pg.text)}">▲</button>` : ''}<input
+          id="c_${s.id}_${ex.id}_${i}" inputmode="decimal" placeholder=" " value="${esc(vals[i] ?? '')}"
+          data-sid="${s.id}" data-ex="${ex.id}" data-i="${i}" aria-label="${esc(ex.name)}, ${fmtDate(s.date)}, Satz ${i + 1}"></td>`;
+      }
+    }
+    rows += `</tr>`;
+  }
+  $app.innerHTML = `<div class="card table-wrap plan-view-table" id="tw"><table>
+    <thead><tr><th class="name"></th>${sessions.map(s => `<th class="gs${s === last ? ' latest' : ''}" colspan="${maxSets}" data-sid="${s.id}">${fmtDate(s.date)}</th>`).join('')}</tr></thead>
+    <tbody>${rows}</tbody></table></div>
+    <button class="primary fab plan-fab" id="addSession">+ Training</button>`;
+
+  const tw = $('#tw');
+  tw.scrollLeft = tw.scrollWidth; // neuestes Training sichtbar
+  if (view.sid) { // aus dem Kalender: zur Spalte springen und sie kurz markieren
+    const th = $(`th[data-sid="${view.sid}"]`, tw);
+    if (th) {
+      tw.scrollLeft += th.getBoundingClientRect().left - $('th.name', tw).getBoundingClientRect().right - 8;
+      const marked = [th, ...$$(`input[data-sid="${view.sid}"]`, tw).map(i => i.parentNode)];
+      marked.forEach(el => el.classList.add('focus'));
+      setTimeout(() => marked.forEach(el => el.classList.remove('focus')), 3000);
+    }
+    delete view.sid;
+  }
+
+  $('#addSession').onclick = () => {
+    const s = { id: uid(), date: today(), values: {}, created: Date.now() };
+    plan.sessions.push(s); save(plan.id); renderPlan(plan);
+    $(`input[data-sid="${s.id}"]`)?.focus();
+  };
+  $$('td.name').forEach(td => td.onclick = () => openChart(plan, td.dataset.ex));
+  $$('th[data-sid]').forEach(th => th.onclick = () => openSession(plan, th.dataset.sid));
+  $$('.mark').forEach(b => b.onclick = () => toast(`▲ ${b.getAttribute('aria-label')}`));
+  const commit = inp => { // Zahl oder „x“ (= gemacht, ohne Wiederholungen) speichern
+    const s = plan.sessions.find(x => x.id === inp.dataset.sid); if (!s) return;
+    const raw = inp.value.trim().replace(',', '.');
+    (s.values[inp.dataset.ex] ||= [])[+inp.dataset.i] = raw === '' ? null : /^x$/i.test(raw) ? 'x' : raw;
+    save(plan.id);
+  };
+  const next = inp => { // nächster Satz desselben Trainings
+    const col = $$(`td.set input[data-sid="${inp.dataset.sid}"]`);
+    const n = col[col.indexOf(inp) + 1];
+    n ? n.focus() : inp.blur();
+  };
+  // Die Zahlentastatur hat kein X: Solange ein Satzfeld aktiv ist, zeigt die Kopfzeile eine X-Taste.
+  tw.addEventListener('focusin', () => $hdr.classList.add('editing'));
+  tw.addEventListener('focusout', () => $hdr.classList.remove('editing'));
+  $('#xKey').onpointerdown = e => e.preventDefault(); // Fokus bleibt im Satzfeld
+  $('#xKey').onclick = () => {
+    const inp = document.activeElement;
+    if (!inp?.matches('td.set input')) return;
+    inp.value = 'x'; commit(inp); next(inp);
+  };
+  $$('td.set input').forEach(inp => {
+    inp.onfocus = () => inp.select();
+    inp.onchange = () => commit(inp);
+    inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); next(inp); } };
+  });
+}
+
+function openSession(plan, sid) {
+  const s = plan.sessions.find(x => x.id === sid);
+  const el = sheet(fmtDate(s.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), `
+    <input type="date" id="sdate" value="${s.date}" aria-label="Datum">
+    <div class="actions"><button class="danger" id="sdel">Löschen</button><button class="primary" id="ssave">Speichern</button></div>`);
+  $('#ssave', el).onclick = () => { s.date = $('#sdate', el).value || s.date; save(plan.id); render(); };
+  $('#sdel', el).onclick = async () => {
+    if (!await ask('Dieses Training löschen?', 'Löschen')) return;
+    plan.sessions = plan.sessions.filter(x => x !== s);
+    plan.progressions = (plan.progressions || []).filter(p => p.sid !== sid);
+    save(plan.id); render();
+  };
+}
+
+// ---------- Verlauf einer Übung ----------
+const METRICS = {
+  best: { label: 'Bester Satz', fn: v => Math.max(...v) },
+  sum: { label: 'Summe', fn: v => v.reduce((a, b) => a + b, 0) },
+  avg: { label: 'Ø pro Satz', fn: v => v.reduce((a, b) => a + b, 0) / v.length }
+};
+let metric = 'best';
+
+function openChart(plan, exId) {
+  const ex = plan.exercises.find(e => e.id === exId);
+  function draw() {
+    const sessions = sortedSessions(plan), progs = progsOf(plan).filter(p => p.exId === exId);
+    const data = sessions.map((s, idx) => {
+      const vals = (s.values[exId] || []).slice(0, ex.sets).map(num).filter(v => v != null);
+      return vals.length ? { date: s.date, y: METRICS[metric].fn(vals), level: progs.filter(p => p.idx <= idx).length } : null;
+    }).filter(Boolean);
+    const el = sheet(ex.name, `
+      <div class="seg">${Object.entries(METRICS).map(([k, v]) => `<button data-m="${k}" class="${k === metric ? 'on' : ''}">${v.label}</button>`).join('')}</div>
+      ${data.length ? chartSVG(data, progs, 10, { w: sheetW(), xs: dayOffsets(data.map(d => d.date)) }) : ''}
+      ${progs.length ? `<div class="progs">${progs.map(p => `<div><span><b>▲ ${fmtDate(p.date)}</b> ${esc(p.text)}</span>
+        <button class="danger" data-pdel="${p.id}" aria-label="Löschen">✕</button></div>`).join('')}</div>` : ''}
+      ${sessions.length ? `<div class="row prog-form">
+        <select id="psid" aria-label="Ab Training">${[...sessions].reverse().map(s => `<option value="${s.id}">${fmtDate(s.date)}</option>`).join('')}</select>
+        <input type="text" id="ptext" placeholder="Schwerer, z. B. +5 kg" aria-label="Progression">
+        <button id="padd" aria-label="Progression eintragen">▲</button></div>` : ''}`);
+
+    $$('[data-m]', el).forEach(b => b.onclick = () => { metric = b.dataset.m; draw(); });
+    bindChartPoints(el);
+    $$('[data-pdel]', el).forEach(b => b.onclick = async () => {
+      if (!await ask('Diese Progression löschen?', 'Löschen')) return;
+      plan.progressions = plan.progressions.filter(p => p.id !== b.dataset.pdel);
+      save(plan.id); render(true); draw();
+    });
+    const add = () => {
+      const text = $('#ptext', el).value.trim(), sid = $('#psid', el).value;
+      if (!text) return $('#ptext', el).focus();
+      plan.progressions = (plan.progressions || []).filter(p => !(p.exId === exId && p.sid === sid));
+      plan.progressions.push({ id: uid(), exId, sid, text });
+      save(plan.id); render(true); draw();
+    };
+    if ($('#padd', el)) {
+      $('#padd', el).onpointerdown = e => e.preventDefault();
+      $('#padd', el).onclick = add;
+      $('#ptext', el).onkeydown = e => { if (e.key === 'Enter') add(); };
+    }
+  }
+  draw();
+}
+
+function bindChartPoints(root) { // Antippen eines Punkts zeigt seinen Wert (bei vielen Punkten)
+  $$('svg.chart', root).forEach(svg => {
+    const pts = $$('.pt', svg);
+    pts.forEach(g => g.onclick = () => { const on = !g.classList.contains('on'); pts.forEach(x => x.classList.remove('on')); g.classList.toggle('on', on); if (on) svg.append(g); });
+  });
+}
+
+// data: [{ date, y, level }] – level steigt nach jeder Progression; dort wird die Linie unterbrochen.
+// unit: Rundung der Y-Achse – 10 für Übungen (nächster Zehner), 1 für Gewicht (nächstes ganzes kg).
+// size.w = tatsächliche Breite in px, damit die Grafik im Maßstab 1:1 gezeichnet wird und ihre Schrift (10–11 px)
+// nie größer skaliert als der Seitentext; size.h = Höhe.
+const cardW = () => $app.clientWidth - 32 - 34; // Inhaltsbreite (ohne Scrollbalken) − Seitenrand − Karteninnenabstand
+const sheetW = () => Math.min(document.documentElement.clientWidth, 600) - 32;
+function chartSVG(data, progs, unit = 10, size = {}) {
+  const W = Math.max(260, size.w || 340), H = size.h || 220, L = 34, R = 14, T = 22, B = 30;
+  // X: gleiche Abstände je Eintrag – oder, wenn size.xs gesetzt ist (Gewicht), echte Zeitabstände (xs = Tage).
+  // Y: vom nächstniedrigeren bis zum nächsthöheren Vielfachen von unit.
+  const X = size.xs || data.map((_, i) => i);
+  const span = X.at(-1) - X[0], x0 = span ? X[0] : X[0] - 1, x1 = span ? X.at(-1) : X[0] + 1; // ein Punkt oder alle am selben Tag: mittig
+  const ys = [...data.map(d => d.y), ...(size.trend || []).filter(v => v != null)], y0 = Math.floor(Math.min(...ys) / unit) * unit; // Trendlinie passt immer ins Bild
+  const y1 = Math.max(Math.ceil(Math.max(...ys) / unit) * unit, y0 + unit);
+  const sx = i => L + 14 + (X[i] - x0) / (x1 - x0) * (W - L - R - 14); // i = Index des Punkts; 14px Abstand zur Y-Beschriftung
+  const sy = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  const units = Math.round((y1 - y0) / unit); // Schrittweite so, dass Anfang und Ende beschriftet sind
+  let k = units === 1 ? 0.2 : units <= 3 ? 0.5 : 1;
+  if (units > 8) { k = 2; while (units % k || units / k > 8) k++; }
+
+  let svg = '';
+  for (let n = 0, v = y0; v <= y1 + 1e-9; v = y0 + ++n * k * unit)
+    svg += `<line x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--line)" fill="none"/><text x="${L - 6}" y="${sy(v) + 4}" text-anchor="end">${fmtNum(v)}</text>`;
+  // so viele Datumsbeschriftungen, wie mit ≥ 46 px Abstand passen; gleichmäßig über die Punkte verteilt
+  const maxLabels = Math.max(2, Math.floor((W - L - R - 14) / 46));
+  // feste Schrittweite rückwärts vom neuesten Datum – gleiche Abstände, das neueste Datum ist immer beschriftet
+  const step = Math.ceil((data.length - 1) / Math.max(1, maxLabels - 1)) || 1;
+  let labeled = data.map((_, i) => i).filter(i => (data.length - 1 - i) % step === 0);
+  if (size.xs) { // Zeitachse: vom neuesten Datum rückwärts jedes Datum, das ≥ 46 px Abstand zum zuletzt beschrifteten hat
+    labeled = [];
+    for (let i = data.length - 1; i >= 0; i--) if (!labeled.length || sx(labeled.at(-1)) - sx(i) >= 46) labeled.push(i);
+    labeled.reverse();
+  }
+  // äußerste Beschriftungen bündig zum Rand, alle anderen mittig unter ihrem Punkt
+  svg += labeled.map(i => `<text x="${sx(i)}" y="${H - 8}" text-anchor="${data.length > 1 && i === 0 ? 'start' : data.length > 1 && i === data.length - 1 ? 'end' : 'middle'}">${fmtDate(data[i].date)}</text>`).join('');
+
+  const pts = data.map((d, i) => [sx(i), sy(d.y)]);
+  for (let a = 0; a < pts.length;) { // ein Linienstück je Stufe
+    let b = a; while (b + 1 < pts.length && data[b + 1].level === data[a].level) b++;
+    const seg = pts.slice(a, b + 1), d = seg.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+    if (seg.length > 1) svg += `<path d="${d} L${seg[seg.length - 1][0]} ${H - B} L${seg[0][0]} ${H - B} Z" fill="var(--area)" opacity=".7"/>`;
+    svg += `<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    a = b + 1;
+  }
+  progs.forEach((_, k) => { // gestrichelte Linie zwischen letztem Punkt davor und erstem danach
+    const i = data.findIndex(d => d.level >= k + 1);
+    if (i < 0) return;
+    const x = i > 0 ? (pts[i - 1][0] + pts[i][0]) / 2 : pts[0][0];
+    svg += `<line x1="${x}" x2="${x}" y1="${T - 6}" y2="${H - B}" stroke="var(--prog)" stroke-width="1.5" stroke-dasharray="4 3" fill="none"/>
+      <text x="${x}" y="${T - 9}" text-anchor="middle" style="fill:var(--prog)">▲</text>`;
+  });
+  svg += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--muted)" fill="none"/>`;
+  if (size.trend) { // Trendlinie: gleitender Mittelwert gestrichelt, Regression durchgezogen (Werte null = kein Wert)
+    const tp = size.trend.map((v, i) => v == null ? null : `${sx(i).toFixed(1)} ${sy(v).toFixed(1)}`).filter(Boolean);
+    if (tp.length > 1) svg += `<path d="M${tp.join(' L')}" fill="none" stroke="var(--prog)" stroke-width="2"${size.trendSolid ? '' : ' stroke-dasharray="5 4"'} stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+
+  const many = data.length > 8; // ab 9 Punkten: Werte nur beim Antippen/Überfahren, der letzte bleibt sichtbar
+  svg += pts.map(([x, y], i) => {
+    const last = i === pts.length - 1;
+    return `<g class="pt${last ? ' last' : ''}" tabindex="0" role="button" aria-label="${fmtDate(data[i].date)}: ${fmtNum(data[i].y)}">
+      <circle cx="${x}" cy="${y}" r="14" fill="transparent"/>
+      <circle cx="${x}" cy="${y}" r="${last ? 5 : data.length > 20 ? 2 : 3.5}" fill="${last ? 'var(--accent)' : 'var(--card)'}" stroke="var(--accent)" stroke-width="2"/>
+      <text class="val" x="${x}" y="${y - 10}" text-anchor="${x > W - R - 20 ? 'end' : 'middle'}">${fmtNum(data[i].y)}${many && !last ? ` · ${fmtDate(data[i].date)}` : ''}</text></g>`;
+  }).join('');
+  return `<svg class="chart${many ? ' many' : ''}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf">${svg}</svg>`;
+}
+
+// ---------- Konto & Backup ----------
+function openBackup() {
+  if (!user) return; // ohne Anmeldung gibt es nichts zu sichern
+  const el = sheet('Konto & Backup', `
+    <p style="margin:0;color:var(--muted)">Angemeldet als <b style="color:var(--text)">${esc(user?.email || '')}</b></p>
+    <div class="actions"><button id="exp">Backup exportieren</button><button id="imp">Backup importieren</button></div>
+    <input type="file" id="file" accept="application/json,.json" hidden>
+    <button class="danger" id="logout">Abmelden</button>`);
+  $('#exp', el).onclick = () => { // Datei-Download direkt im Browser
+    const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: `krafttagebuch-${today()}.json` });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  $('#imp', el).onclick = () => $('#file', el).click();
+  $('#file', el).onchange = async e => {
+    try {
+      const data = JSON.parse(await e.target.files[0].text());
+      if (!Array.isArray(data.plans)) throw new Error('Keine Krafttagebuch-Datei');
+      if ((state.plans.length || Object.keys(state.weights).length) && !await ask('Aktuelle Daten durch das Backup ersetzen?', 'Ersetzen')) return;
+      state.plans.forEach(p => dirty.add(p.id)); // alte Pläne in der Datenbank entfernen
+      state = { customExercises: [], weights: {}, ...data };
+      state.plans.forEach(p => { delete p.sample; dirty.add(p.id); });
+      dirty.add('_weights'); save('_meta'); go({ name: 'home' }); toast('Backup importiert');
+    } catch (err) { toast(`Import fehlgeschlagen: ${err.message}`); }
+  };
+  $('#logout', el).onclick = async () => { if (await ask('Abmelden? Deine Daten bleiben im Konto gespeichert.', 'Abmelden')) { closeSheet(); signOut(auth); } };
+}
+
+window.addEventListener('error', e => toast(`Fehler: ${e.message || 'unbekannt'}`));
+window.addEventListener('unhandledrejection', e => toast(`Fehler: ${e.reason?.message || e.reason || 'unbekannt'}`));
+// ---------- Pausen-Timer: Stoppuhr, zählt hoch; Tippen startet/hält an, ↺ setzt auf 0 (läuft weiter, falls er lief) ----------
+// Zustand überlebt Neuladen und Seitenwechsel (nur in diesem Browser). since = Startzeit, solange er läuft; acc = bisher gelaufene ms.
+const TIMER_KEY = 'krafttagebuch.timer', $timer = $('#timer');
+const timer = (() => { try { return JSON.parse(localStorage.getItem(TIMER_KEY)) || { since: null, acc: 0 }; } catch (e) { return { since: null, acc: 0 }; } })();
+let wakeLock = null;
+const ICON_PLAY = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4.5 2.5v11l9-5.5z" fill="currentColor"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" fill="currentColor"/><rect x="9.5" y="2.5" width="3" height="11" rx="1" fill="currentColor"/></svg>';
+function timerChanged() {
+  try { localStorage.setItem(TIMER_KEY, JSON.stringify(timer)); } catch (e) {}
+  const running = timer.since != null;
+  $('#timer').classList.toggle('running', running);
+  $('#tToggle').innerHTML = running ? ICON_PAUSE : ICON_PLAY;
+  $('#tToggle').setAttribute('aria-label', running ? 'Timer anhalten' : 'Timer starten');
+  // Bildschirm bleibt an, solange der Timer läuft (falls der Browser das erlaubt)
+  if (running && !wakeLock) navigator.wakeLock?.request('screen').then(l => { wakeLock = l; l.onrelease = () => wakeLock = null; }).catch(() => {});
+  if (!running && wakeLock) wakeLock.release().catch(() => {});
+  tick();
+}
+function tick() {
+  const s = Math.floor((timer.acc + (timer.since ? Date.now() - timer.since : 0)) / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = String(s % 60).padStart(2, '0');
+  $('#tTime').textContent = h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+function toggleTimer() {
+  if (timer.since) { timer.acc += Date.now() - timer.since; timer.since = null; } else timer.since = Date.now();
+  timerChanged();
+}
+$('#tToggle').onclick = $('#tTime').onclick = toggleTimer;
+$('#tReset').onclick = () => { timer.acc = 0; if (timer.since) timer.since = Date.now(); timerChanged(); };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && timer.since) timerChanged(); }); // Wake-Lock nach Zurückkehren erneuern
+setInterval(() => { if (timer.since) tick(); }, 250);
+timerChanged();
+
+renderBanner();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+</script>
+
+</body>
+</html>
