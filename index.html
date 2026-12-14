@@ -177,6 +177,19 @@
 
   /* Trainingstabelle: Zeilen = Übungen, Spaltengruppen = Trainingstage, Zellen = Sätze */
   .table-wrap { overflow: auto; max-height: calc(100vh - 220px); }
+  /* Niedrige Bildschirme (Handy quer): schmales Banner, Timer in derselben Zeile wie der Planname – mehr Platz für die Tabelle */
+  @media (max-height: 500px) {
+    .banner { padding-block: 6px; }
+    .banner .logo { width: 28px; height: 28px; }
+    .brand { font-size: 17px; }
+    main { padding-block: 10px 80px; gap: 12px; }
+    header { flex-wrap: nowrap; padding-block: 6px; }
+    header .timer { flex: 0 0 auto; margin: 0 4px; padding: 0; border: 0; gap: 6px; }
+    .timer button { width: 40px; height: 40px; border-radius: 10px; }
+    .timer #tTime { min-width: 92px; font-size: 26px; }
+    .table-wrap { max-height: calc(100vh - 110px); }
+    .fab { padding: 10px 16px; }
+  }
   /* Planfarbe im geöffneten Plan (--plan / --on-plan setzt renderPlan): nur Flächen und Linien, nie Text auf Weiß –
      so bleiben auch helle Farben wie Gelb lesbar. */
   header.plan-view { border-bottom: 4px solid var(--plan); }
