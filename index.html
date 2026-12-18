@@ -85,6 +85,22 @@
   .video-tile .tile-name { margin-top: auto; }
   .wtop > .wstat:first-child { border-left: 0; padding-left: 0; }
   .plans-empty { padding: 16px; color: var(--muted); }
+  .home-plans { display: grid; gap: 8px; }
+  .home-head { display: flex; align-items: center; margin-bottom: -2px; }
+  .home-head h2 { font-size: 17px; }
+  .plan-row, .video-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; text-align: left; color: var(--text);
+    background: var(--card); border-left: 5px solid var(--c, var(--line)); border-radius: 12px; }
+  .plan-row::after, .video-row::after { content: "›"; color: var(--muted); font: 400 24px/1 var(--f-body); }
+  .plan-row:active, .video-row:active { transform: scale(.99); }
+  .plan-badge { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; font: 600 18px/1 var(--f-body); }
+  .plan-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .plan-text b { font: 600 16px/1.25 var(--f-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plan-text small { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .video-row { --c: #e62117; }
+  .video-row .play { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #e62117; color: #fff; }
+  .panel-tabs { display: flex; align-items: center; gap: 8px; }
+  .panel-tabs .seg { flex: 1; }
+  @media (prefers-reduced-motion: reduce) { .plan-row:active, .video-row:active { transform: none; } }
   .login { max-width: 420px; width: 100%; justify-self: center; }
   .login-msg { margin: 0; color: var(--danger); font-size: 14px; }
   .login-msg.ok { color: var(--accent); }
@@ -551,70 +567,73 @@ const LOGO = `<svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
 </svg>`;
 
 // ---------- Startseite: vier Kacheln; jede öffnet ihren Bereich als eigene Seite ----------
-const SECTIONS = { plans: 'Trainingspläne', weight: 'Gewicht', cal: 'Kalender', videos: 'Videos' };
-const TILE_ICONS = {
-  plans: '<path d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
-  weight: '<path d="M4 18 L9 12 L13 15 L20 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
-  cal: '<rect x="4" y="5.5" width="16" height="14" rx="2.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M4 10h16M9 3.5v4M15 3.5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  videos: '<rect x="3.5" y="6" width="17" height="12" rx="3" stroke="currentColor" stroke-width="2" fill="none"/><path d="M10.5 9.5v5l4.5-2.5z" fill="currentColor"/>'
-};
-function tileHTML(key, value, sub) {
-  return `<button class="card tile" data-section="${key}">
-    <span class="tile-lbl"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">${TILE_ICONS[key]}</svg>${SECTIONS[key]}</span>
-    <span class="tile-val">${value}</span><span class="tile-sub">${sub}</span></button>`;
-}
+// ---------- Startseite: Pläne als farbige Liste, darunter ein Fenster mit Kalender/Gewicht, darunter die Video-Kachel ----------
+const SECTIONS = { videos: 'Videos' }; // eigene Seite gibt es nur noch für die Videos
+const PANEL_KEY = 'krafttagebuch.homePanel'; // welches Fenster zuletzt offen war (pro Gerät)
+let homePanel = (() => { try { return localStorage.getItem(PANEL_KEY) === 'weight' ? 'weight' : 'cal'; } catch (e) { return 'cal'; } })();
+const ICON_VIDEO = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8.5 6v12l10-6z" fill="currentColor"/></svg>';
+
 function renderHome() {
   $hdr.hidden = true; // Startseite: nur das Banner
   $timer.hidden = true;
-  const now = new Date(), monthKey = today().slice(0, 7);
-  const lastW = Object.keys(state.weights).sort().at(-1), bmi = currentBmi();
-  const thisMonth = state.plans.reduce((n, p) => n + p.sessions.filter(s => s.date.startsWith(monthKey)).length, 0);
-  const lastDate = state.plans.flatMap(p => p.sessions.map(s => s.date)).sort().at(-1);
-  $app.innerHTML = `<div class="tiles">
-    ${tileHTML('plans', state.plans.length,
-      state.plans.length ? `<span class="tile-dots">${state.plans.map(dot).join('')}</span>` : 'Noch kein Plan')}
-    ${tileHTML('weight', lastW ? `${fmtNum(state.weights[lastW])}<small> kg</small>` : '–',
-      bmi == null ? 'Noch kein Eintrag' : `BMI ${fmtNum(bmi)}`)}
-    ${tileHTML('cal', thisMonth, `im ${now.toLocaleDateString('de-DE', { month: 'long' })}${lastDate ? `<br>zuletzt ${fmtDate(lastDate)}` : ''}`)}
-    ${tileHTML('videos', videos().length, videos().length ? esc(videos().map(v => v.title.split(' – ')[0]).join(', ')) : 'Noch kein Video')}
-  </div>`;
+  const plans = state.plans.map(p => {
+    const n = p.sessions.length, last = sortedSessions(p).at(-1), c = planColor(p);
+    return `<button class="card plan-row" data-id="${p.id}" style="--c:${c}">
+      <span class="plan-badge" style="background:${c};color:${inkOn(c)}" aria-hidden="true">${esc((p.name.trim()[0] || '?').toUpperCase())}</span>
+      <span class="plan-text"><b>${esc(p.name)}</b><small>${n} ${n === 1 ? 'Training' : 'Trainings'}${last ? ` · zuletzt ${fmtDate(last.date)}` : ''}</small></span></button>`;
+  }).join('');
+  const vids = videos();
+  $app.innerHTML = `
+    <section class="home-plans" aria-label="Trainingspläne">
+      <div class="home-head"><h2>Trainingspläne</h2><button class="icon" id="newPlan" aria-label="Neuer Plan" style="color:var(--accent)">+</button></div>
+      ${plans || '<div class="card plans-empty">Noch kein Plan. Mit + legst du einen an.</div>'}
+    </section>
+    <div id="panel"></div>
+    <button class="card video-row" data-section="videos">
+      <span class="play" aria-hidden="true">${ICON_VIDEO}</span>
+      <span class="plan-text"><b>Videos</b><small>${vids.length ? esc(vids.map(v => v.title.split(' – ')[0]).join(', ')) : 'Noch kein Video'}</small></span></button>`;
   if (!state.plans.length && !Object.keys(state.weights).length)
-    $app.insertAdjacentHTML('beforeend', `<button class="card import-hint" id="importHint">Daten aus der bisherigen App übernehmen: Backup importieren</button>`);
+    $app.insertAdjacentHTML('afterbegin', `<button class="card import-hint" id="importHint">Daten aus der bisherigen App übernehmen: Backup importieren</button>`);
   $('#importHint')?.addEventListener('click', openBackup);
+  $('#newPlan').onclick = () => openPlanEditor(null);
+  $$('.plan-row').forEach(b => b.onclick = () => go({ name: 'plan', id: b.dataset.id }));
   $$('[data-section]').forEach(b => b.onclick = () => go({ name: b.dataset.section }));
+
+  // Fenster: Kalender oder Gewicht in derselben Karte, umschaltbar über die Reiter oben
+  const panel = $('#panel');
+  (homePanel === 'weight' ? renderWeightSection : renderCalSection)(panel);
+  panel.firstElementChild.insertAdjacentHTML('afterbegin', `<div class="panel-tabs">
+    <div class="seg" role="tablist" aria-label="Ansicht">${[['cal', 'Kalender'], ['weight', 'Gewicht']].map(([k, l]) =>
+      `<button role="tab" data-panel="${k}" class="${homePanel === k ? 'on' : ''}" aria-selected="${homePanel === k}">${l}</button>`).join('')}</div>
+    ${homePanel === 'weight' ? '<button class="icon" id="wNew" aria-label="Gewicht eintragen" style="color:var(--accent)">+</button>' : ''}</div>`);
+  $('#wNew')?.addEventListener('click', openWeightEntry);
+  $$('[data-panel]').forEach(b => b.onclick = () => {
+    homePanel = b.dataset.panel;
+    try { localStorage.setItem(PANEL_KEY, homePanel); } catch (e) {}
+    renderHome();
+  });
+  bindChartPoints($app);
 }
 
-// Bereichsseite: Kopfzeile mit Zurück, Titel und ggf. „+“; Inhalt wie zuvor in den aufklappbaren Fenstern
+// Bereichsseite (nur noch Videos): Kopfzeile mit Zurück, Titel und „+“
 function renderSection(name) {
-  const action = { plans: ['newPlan', 'Neuer Plan'], weight: ['wNew', 'Gewicht eintragen'], videos: ['vNew', 'Video hinzufügen'] }[name];
+  const action = { videos: ['vNew', 'Video hinzufügen'] }[name];
   document.body.append($timer); $timer.hidden = true; // Timer gehört nur in die Trainingstabelle
   $hdr.hidden = false; $hdr.className = 'gutter';
   $hdr.innerHTML = `<button class="icon" id="back" aria-label="Zurück">‹</button><h1>${SECTIONS[name]}</h1>
     ${action ? `<button class="icon" id="${action[0]}" aria-label="${action[1]}" style="color:var(--accent)">+</button>` : ''}`;
   $('#back').onclick = () => go({ name: 'home' });
-  ({ plans: renderPlansSection, weight: renderWeightSection, cal: renderCalSection, videos: renderVideosSection })[name]();
-  bindChartPoints($app);
+  ({ videos: renderVideosSection })[name]();
 }
-// Je Plan eine Kachel (Farbstreifen oben): Name, Anzahl Trainings, letztes Training. Tippen öffnet den Plan direkt.
-function renderPlansSection() {
-  $app.innerHTML = state.plans.length ? `<div class="tiles">${state.plans.map(p => {
-    const last = sortedSessions(p).at(-1);
-    return `<button class="card tile plan-tile" data-id="${p.id}" style="--c:${planColor(p)}">
-      <span class="tile-name">${esc(p.name)}</span><span class="tile-val">${p.sessions.length}</span>
-      <span class="tile-sub">${p.sessions.length === 1 ? 'Training' : 'Trainings'}${last ? `<br>zuletzt ${fmtDate(last.date)}` : ''}</span></button>`;
-  }).join('')}</div>` : '<div class="card plans-empty">Noch kein Plan.</div>';
-  $('#newPlan').onclick = () => openPlanEditor(null);
-  $$('.plan-tile').forEach(b => b.onclick = () => go({ name: 'plan', id: b.dataset.id }));
-}
-function renderWeightSection() {
-  $app.innerHTML = `<section class="card section-body">
+// Gewicht im Fenster der Startseite (root): Kennzahlen, Zeitraum, Grafik mit Regression, Einträge
+function renderWeightSection(root) {
+  root.innerHTML = `<section class="card section-body">
     <div class="wtop">${weightStatsHTML()}${bmiHTML()}</div>
     ${weightRangeHTML()}
     ${weightChart(wView.range, { w: cardW(), h: 180 })}
     ${regressionInfoHTML()}
     <button class="plain" id="weights" style="justify-self:start;margin-left:-10px">Alle Einträge</button>
   </section>`;
-  $('#wNew').onclick = openWeightEntry;
   $('#weights').onclick = openWeights;
   $('#bmi').onclick = openProfile;
   $$('[data-wrange]').forEach(b => b.onclick = () => { wView.range = b.dataset.wrange === 'all' ? Infinity : +b.dataset.wrange; saveWView(); render(); });
@@ -633,8 +652,8 @@ function dayStyle(plansOfDay) {
   const bg = colors.length > 1 ? `linear-gradient(135deg, ${colors.map((c, i) => `${c} ${i / colors.length * 100}% ${(i + 1) / colors.length * 100}%`).join(', ')})` : colors[0];
   return `background:${bg};color:${inkOn(colors[0])}`;
 }
-// Kalender: „Monat“ zeigt einen Monat mit antippbaren Tagen, „Gesamt“ ein ganzes Jahr (12 Mini-Monate, ein Kästchen je Tag).
-function renderCalSection() {
+// Kalender im Fenster der Startseite (root): „Monat“ mit antippbaren Tagen, „Gesamt“ ein ganzes Jahr (12 Mini-Monate).
+function renderCalSection(root) {
   const y = calMonth.getFullYear(), m = calMonth.getMonth(), byDate = sessionsByDate(), year = countMode === 'all';
   const pad = n => String(n).padStart(2, '0');
   const plansOn = iso => [...new Set((byDate[iso] || []).map(x => x.plan))];
@@ -662,7 +681,7 @@ function renderCalSection() {
     body = `<div class="cal-grid">${['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(w => `<span>${w}</span>`).join('')}${days}</div>`;
   }
 
-  $app.innerHTML = `<section class="card section-body">
+  root.innerHTML = `<section class="card section-body">
     ${state.plans.length ? `<div class="seg count-mode" role="group" aria-label="Ansicht">${[['month', calMonth.toLocaleDateString('de-DE', { month: 'long' })], ['all', 'Gesamt']]
       .map(([k, l]) => `<button data-count="${k}" class="${countMode === k ? 'on' : ''}" aria-pressed="${countMode === k}">${l}</button>`).join('')}</div>` : ''}
     ${countsHTML(year ? () => true : s => s.date.startsWith(`${y}-${pad(m + 1)}`))}
