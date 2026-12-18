@@ -574,6 +574,7 @@ let homePanel = (() => { try { return localStorage.getItem(PANEL_KEY) === 'weigh
 const ICON_VIDEO = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8.5 6v12l10-6z" fill="currentColor"/></svg>';
 
 function renderHome() {
+  const keepY = scrollY; // beim Neuaufbau (Reiter, Zeitraum, Monat) nicht nach oben springen
   $hdr.hidden = true; // Startseite: nur das Banner
   $timer.hidden = true;
   const plans = state.plans.map(p => {
@@ -613,6 +614,7 @@ function renderHome() {
     renderHome();
   });
   bindChartPoints($app);
+  scrollTo(0, keepY);
 }
 
 // Bereichsseite (nur noch Videos): Kopfzeile mit Zurück, Titel und „+“
