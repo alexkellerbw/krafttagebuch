@@ -254,6 +254,9 @@
   .reg-info { margin: -4px 0 0; font-size: 13px; color: var(--muted); }
   .reg-info b { font: 500 13px var(--f-num); color: var(--prog); }
   .reg-info b.how { font: 600 13px var(--f-body); color: var(--text); }
+  .reg-row { display: flex; align-items: flex-start; gap: 10px; }
+  .reg-row > div { flex: 1; min-width: 0; display: grid; gap: 4px; }
+  .reg-row .reg-info { margin: 0; }
   .reg-info[hidden] { display: none; }
   .info-btn { flex: 0 0 auto; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%;
     background: transparent; border: 1.5px solid var(--muted); color: var(--muted); font: 600 14px/1 Georgia, serif; font-style: italic; }
@@ -605,7 +608,6 @@ function renderWeightSection() {
   $('#weights').onclick = openWeights;
   $('#bmi').onclick = openProfile;
   $$('[data-wrange]').forEach(b => b.onclick = () => { wView.range = b.dataset.wrange === 'all' ? Infinity : +b.dataset.wrange; saveWView(); render(); });
-  $$('[data-wline]').forEach(b => b.onclick = () => { wView.line = b.dataset.wline; saveWView(); render(); });
   // Erklärung nur auf Wunsch: Tippen auf ⓘ blendet sie ein/aus, mit Maus reicht Darüberfahren
   const info = $('#wInfo'), how = $('#wHow');
   if (info && how) {
@@ -723,23 +725,55 @@ function weightStatsHTML() {
 }
 // Zeitraum der Gewichtsgrafik in Tagen (Alle / 30 / 14 / 7). Reine Ansichtssache, darum nur in diesem Browser
 // gespeichert. Standard: 30 Tage.
-const WVIEW_KEY = 'krafttagebuch.weightView', TREND_SIDE = 2; // Mittelwert: je 2 Messungen davor und danach
-// line: welche Trendlinie die Grafik zeigt – 'avg' (gleitender Mittelwert) oder 'reg' (lineare Regression)
-const wView = (() => { try { const v = JSON.parse(localStorage.getItem(WVIEW_KEY)); if (v) return { range: v.range === 'all' ? Infinity : v.range, line: v.line || 'avg' }; } catch (e) {} return { range: 30, line: 'avg' }; })();
-const saveWView = () => { try { localStorage.setItem(WVIEW_KEY, JSON.stringify({ range: wView.range === Infinity ? 'all' : wView.range, line: wView.line })); } catch (e) {} };
+const WVIEW_KEY = 'krafttagebuch.weightView';
+const wView = (() => { try { const v = JSON.parse(localStorage.getItem(WVIEW_KEY)); if (v) return { range: v.range === 'all' ? Infinity : v.range }; } catch (e) {} return { range: 30 }; })();
+const saveWView = () => { try { localStorage.setItem(WVIEW_KEY, JSON.stringify({ range: wView.range === Infinity ? 'all' : wView.range })); } catch (e) {} };
 function weightRangeHTML() {
   if (Object.keys(state.weights).length < 2) return '';
   return `<div class="wrange"><div class="seg" role="group" aria-label="Zeitraum">${[['all', 'Alle'], [30, '30'], [14, '14'], [7, '7']].map(([v, l]) =>
-    `<button data-wrange="${v}" class="${(v === 'all' ? Infinity : v) === wView.range ? 'on' : ''}" aria-label="${v === 'all' ? 'Alle Messungen' : `Letzte ${v} Tage`}">${l}</button>`).join('')}</div></div>
-    <div class="wrange"><div class="seg" role="group" aria-label="Trendlinie">${[['avg', 'Gleitender Ø'], ['reg', 'Regression']].map(([k, l]) =>
-      `<button data-wline="${k}" class="${wView.line === k ? 'on' : ''}" aria-pressed="${wView.line === k}">${l}</button>`).join('')}</div>
-      <button class="info-btn" id="wInfo" aria-label="Wie wird das berechnet?" aria-expanded="false" aria-controls="wHow">i</button></div>`;
+    `<button data-wrange="${v}" class="${(v === 'all' ? Infinity : v) === wView.range ? 'on' : ''}" aria-label="${v === 'all' ? 'Alle Messungen' : `Letzte ${v} Tage`}">${l}</button>`).join('')}</div></div>`;
 }
 // Tage seit der ersten Messung (Datum als UTC-Mitternacht, darum immer ganze Tage)
 const dayOffsets = dates => dates.map(d => (Date.parse(d) - Date.parse(dates[0])) / 864e5);
+// Quantil der t-Verteilung für zweiseitige 95 % (t_{0,975; df}), über die regularisierte unvollständige Betafunktion
+// (Verfahren nach „Numerical Recipes“: Lanczos-Gamma + Kettenbruch). Genau auf viele Stellen, ohne Tabelle.
+function lnGamma(z) {
+  const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+  let y = z, t = z + 5.5, sum = 1.000000000190015;
+  t -= (z + 0.5) * Math.log(t);
+  for (const ci of c) sum += ci / ++y;
+  return -t + Math.log(2.5066282746310005 * sum / z);
+}
+function betaCf(a, b, x) {
+  const TINY = 1e-300, fix = v => Math.abs(v) < TINY ? TINY : v;
+  let c = 1, d = 1 / fix(1 - (a + b) * x / (a + 1)), h = d;
+  for (let m = 1; m <= 300; m++) {
+    const m2 = 2 * m;
+    let aa = m * (b - m) * x / ((a - 1 + m2) * (a + m2));
+    d = 1 / fix(1 + aa * d); c = fix(1 + aa / c); h *= d * c;
+    aa = -(a + m) * (a + b + m) * x / ((a + m2) * (a + 1 + m2));
+    d = 1 / fix(1 + aa * d); c = fix(1 + aa / c);
+    const del = d * c; h *= del;
+    if (Math.abs(del - 1) < 3e-14) break;
+  }
+  return h;
+}
+function incBeta(x, a, b) { // regularisierte unvollständige Betafunktion I_x(a, b)
+  if (x <= 0) return 0; if (x >= 1) return 1;
+  const bt = Math.exp(lnGamma(a + b) - lnGamma(a) - lnGamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+  return x < (a + 1) / (a + b + 2) ? bt * betaCf(a, b, x) / a : 1 - bt * betaCf(b, a, 1 - x) / b;
+}
+function tQuantile975(df) {
+  const cdf = t => 1 - 0.5 * incBeta(df / (df + t * t), df / 2, 0.5); // P(T ≤ t) für t ≥ 0
+  let lo = 0, hi = 1000;
+  for (let i = 0; i < 100; i++) { const mid = (lo + hi) / 2; if (cdf(mid) < 0.975) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
 // Lineare Regression (kleinste Quadrate) über die angezeigten Messungen. x = Tage seit der ersten angezeigten Messung,
 // passend zur Zeitachse der Gewichtsgrafik – die Gerade ist dort gerade und b sind echte kg pro Tag.
-// Liefert b (Regressionskoeffizient, kg/Tag), Achsenabschnitt a, Bestimmtheitsmaß R² und die Werte je Messung.
+// Liefert b (Regressionskoeffizient, kg/Tag), Achsenabschnitt a, Bestimmtheitsmaß R², die Werte je Messung und –
+// ab 3 Messungen – das 95-%-Konfidenzintervall für b (ciB) sowie das Konfidenzband der Geraden (band, für die Grafik):
+//   s = √(SSE / (n−2)),  SE(b) = s / √Sxx,  b ± t·SE(b),  Band: ŷ(x) ± t·s·√(1/n + (x − x̄)² / Sxx)
 function weightRegression(dates) {
   if (dates.length < 2) return null;
   const xs = dayOffsets(dates), ys = dates.map(d => state.weights[d]);
@@ -747,37 +781,42 @@ function weightRegression(dates) {
   const sxx = xs.reduce((s, x) => s + (x - mx) ** 2, 0), sxy = xs.reduce((s, x, i) => s + (x - mx) * (ys[i] - my), 0);
   const b = sxy / sxx, a = my - b * mx, fit = xs.map(x => a + b * x);
   const sst = ys.reduce((s, y) => s + (y - my) ** 2, 0), sse = ys.reduce((s, y, i) => s + (y - fit[i]) ** 2, 0);
-  return { a, b, r2: sst ? 1 - sse / sst : 1, fit };
+  const reg = { a, b, n, r2: sst ? 1 - sse / sst : 1, fit };
+  if (n >= 3) {
+    const t = tQuantile975(n - 2), sres = Math.sqrt(sse / (n - 2)), seB = sres / Math.sqrt(sxx);
+    reg.ciB = [b - t * seB, b + t * seB];
+    const xEnd = xs.at(-1); // Band an 41 Stellen über den ganzen Zeitraum, damit die Kurve glatt aussieht
+    reg.band = Array.from({ length: 41 }, (_, k) => {
+      const x = xEnd * k / 40, h = t * sres * Math.sqrt(1 / n + (x - mx) ** 2 / sxx);
+      return { x, lo: a + b * x - h, hi: a + b * x + h };
+    });
+  }
+  return reg;
 }
 const fmtSigned = (n, digits) => (n > 0 ? '+' : n < 0 ? '−' : '±') + Math.abs(n).toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-// Kennzahlen der Trendlinie plus kurze Erklärung, wie sie zustande kommen (je nach gewählter Linie)
+// Kennzahlen der Regression plus kurze Erklärung hinter dem ⓘ
+const fmtDe = (n, digits) => n.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 function regressionInfoHTML() {
   if (Object.keys(state.weights).length < 2) return '';
-  if (wView.line !== 'reg') return `<p class="reg-info" id="wHow" hidden><b class="how">Gleitender Ø</b> Jeder Punkt der gestrichelten Linie ist der Durchschnitt aus 5 Messungen:
-    dieser, den 2 davor und den 2 danach. Am Anfang und Ende fehlen Nachbarn, dann zählen nur die vorhandenen. So werden Tagesschwankungen geglättet.</p>`;
   const reg = weightRegression(weightDatesIn(wView.range)); // null bei weniger als 2 Messungen im Zeitraum
-  return `${reg ? `<p class="reg-info">Regressionskoeffizient <b>b = ${fmtSigned(reg.b, 3)} kg/Tag</b> (${fmtSigned(reg.b * 7, 2)} kg/Woche) · R² = ${reg.r2.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>` : ''}
+  return `<div class="reg-row"><div>${reg ? `<p class="reg-info">Regressionskoeffizient <b>b = ${fmtSigned(reg.b, 3)} kg/Tag</b> (${fmtSigned(reg.b * 7, 2)} kg/Woche) · R² = ${fmtDe(reg.r2, 2)}</p>
+      <p class="reg-info">${reg.ciB ? `95-%-Konfidenzintervall für b: <b>${fmtSigned(reg.ciB[0], 3)} bis ${fmtSigned(reg.ciB[1], 3)}</b> kg/Tag`
+        : 'Konfidenzintervall ab 3 Messungen im Zeitraum'}</p>` : ''}</div>
+    <button class="info-btn" id="wInfo" aria-label="Wie wird das berechnet?" aria-expanded="false" aria-controls="wHow">i</button></div>
     <p class="reg-info" id="wHow" hidden><b class="how">Regression</b> Die Gerade wird so durch alle angezeigten Messungen gelegt, dass die Abstände der Punkte zur Linie
     insgesamt möglichst klein sind. <b class="how">b</b> ist ihre Steigung: so viel kg kommen im Schnitt pro Tag dazu (+) oder weg (−).
-    <b class="how">R²</b> zeigt, wie gut sie passt: 1 = alle Punkte liegen auf der Linie, 0 = kein Trend erkennbar.</p>`;
+    <b class="how">R²</b> zeigt, wie gut sie passt: 1 = alle Punkte liegen auf der Linie, 0 = kein Trend erkennbar.
+    <b class="how">95-%-Konfidenzintervall</b> Der Bereich, in dem die wahre Steigung mit 95 % Sicherheit liegt – berechnet aus der Streuung
+    der Punkte um die Gerade und der Anzahl der Messungen. Liegt die 0 darin, ist der Trend nicht gesichert. Das schattierte Band in der Grafik
+    zeigt dasselbe für die ganze Gerade: Mehr Messungen und weniger Streuung machen es schmaler.</p>`;
 }
-// Gleitender Mittelwert (zentriert), immer eingezeichnet: für jede Messung der Durchschnitt aus ihr, den 2 davor und den
-// 2 danach – über die ganze Reihe gerechnet. Am Rand (erste/letzte Messungen) zählen die vorhandenen Nachbarn, also 3–4 Werte.
+// Gewichtsgrafik: Messungen im Zeitraum auf einer echten Zeitachse, dazu Regressionsgerade mit 95-%-Konfidenzband
 function weightChart(days, size = {}) { // days: Zeitraum in Tagen (Infinity = alle)
-  const dates = Object.keys(state.weights).sort(), all = dates.map(d => state.weights[d]);
-  const from = dates.length - weightDatesIn(days).length; // die Messungen im Zeitraum sind das Ende der sortierten Reihe
-  const data = dates.slice(from).map(date => ({ date, y: state.weights[date], level: 0 }));
-  if (!data.length) return `<p class="reg-info">Keine Messung in diesem Zeitraum.</p>`;
-  const xs = dayOffsets(dates.slice(from)); // x-Achse nach Kalendertagen: Lücken zwischen Messungen sind sichtbar
-  if (wView.line === 'reg') { // Regressionsgerade über die angezeigten Messungen
-    const reg = weightRegression(dates.slice(from));
-    return chartSVG(data, [], 1, { ...size, xs, trend: reg?.fit || null, trendSolid: true });
-  }
-  const trend = data.length > 1 ? data.map((_, i) => {
-    const j = from + i, win = all.slice(Math.max(0, j - TREND_SIDE), j + TREND_SIDE + 1);
-    return win.reduce((a, b) => a + b, 0) / win.length;
-  }) : null;
-  return chartSVG(data, [], 1, { ...size, xs, trend });
+  const dates = weightDatesIn(days);
+  if (!dates.length) return `<p class="reg-info">Keine Messung in diesem Zeitraum.</p>`;
+  const data = dates.map(date => ({ date, y: state.weights[date], level: 0 }));
+  const reg = weightRegression(dates);
+  return chartSVG(data, [], 1, { ...size, xs: dayOffsets(dates), trend: reg?.fit || null, band: reg?.band || null });
 }
 // Neues Gewicht: Datum ist heute vorbelegt und änderbar; ein vorhandener Wert für das Datum wird vorgefüllt und überschrieben.
 // ---------- BMI = kg / (Größe in m)², Kategorien nach WHO für Erwachsene ----------
@@ -1096,9 +1135,10 @@ function chartSVG(data, progs, unit = 10, size = {}) {
   // Y: vom nächstniedrigeren bis zum nächsthöheren Vielfachen von unit.
   const X = size.xs || data.map((_, i) => i);
   const span = X.at(-1) - X[0], x0 = span ? X[0] : X[0] - 1, x1 = span ? X.at(-1) : X[0] + 1; // ein Punkt oder alle am selben Tag: mittig
-  const ys = [...data.map(d => d.y), ...(size.trend || []).filter(v => v != null)], y0 = Math.floor(Math.min(...ys) / unit) * unit; // Trendlinie passt immer ins Bild
+  const ys = [...data.map(d => d.y), ...(size.trend || [])], y0 = Math.floor(Math.min(...ys) / unit) * unit; // Trendlinie passt immer ins Bild (das Band darf abgeschnitten werden)
   const y1 = Math.max(Math.ceil(Math.max(...ys) / unit) * unit, y0 + unit);
-  const sx = i => L + 14 + (X[i] - x0) / (x1 - x0) * (W - L - R - 14); // i = Index des Punkts; 14px Abstand zur Y-Beschriftung
+  const sxv = v => L + 14 + (v - x0) / (x1 - x0) * (W - L - R - 14); // x-Wert → Pixel; 14px Abstand zur Y-Beschriftung
+  const sx = i => sxv(X[i]); // i = Index des Punkts
   const sy = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
   const units = Math.round((y1 - y0) / unit); // Schrittweite so, dass Anfang und Ende beschriftet sind
   let k = units === 1 ? 0.2 : units <= 3 ? 0.5 : 1;
@@ -1124,7 +1164,7 @@ function chartSVG(data, progs, unit = 10, size = {}) {
   for (let a = 0; a < pts.length;) { // ein Linienstück je Stufe
     let b = a; while (b + 1 < pts.length && data[b + 1].level === data[a].level) b++;
     const seg = pts.slice(a, b + 1), d = seg.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
-    if (seg.length > 1) svg += `<path d="${d} L${seg[seg.length - 1][0]} ${H - B} L${seg[0][0]} ${H - B} Z" fill="var(--area)" opacity=".7"/>`;
+    if (seg.length > 1 && !size.band) svg += `<path d="${d} L${seg[seg.length - 1][0]} ${H - B} L${seg[0][0]} ${H - B} Z" fill="var(--area)" opacity=".7"/>`; // Fläche nicht mit dem Konfidenzband mischen
     svg += `<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
     a = b + 1;
   }
@@ -1136,9 +1176,15 @@ function chartSVG(data, progs, unit = 10, size = {}) {
       <text x="${x}" y="${T - 9}" text-anchor="middle" style="fill:var(--prog)">▲</text>`;
   });
   svg += `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="var(--muted)" fill="none"/>`;
-  if (size.trend) { // Trendlinie: gleitender Mittelwert gestrichelt, Regression durchgezogen (Werte null = kein Wert)
-    const tp = size.trend.map((v, i) => v == null ? null : `${sx(i).toFixed(1)} ${sy(v).toFixed(1)}`).filter(Boolean);
-    if (tp.length > 1) svg += `<path d="M${tp.join(' L')}" fill="none" stroke="var(--prog)" stroke-width="2"${size.trendSolid ? '' : ' stroke-dasharray="5 4"'} stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (size.band) { // Konfidenzband: oben hin, unten zurück; was über die Achsen hinausragt, wird abgeschnitten
+    const clip = 'clip' + uid(), pt = (x, v) => `${sxv(x).toFixed(1)} ${sy(v).toFixed(1)}`;
+    svg += `<defs><clipPath id="${clip}"><rect x="${L}" y="${T - 4}" width="${W - L - R}" height="${H - T - B + 4}"/></clipPath></defs>
+      <path d="M${size.band.map(p => pt(p.x, p.hi)).join(' L')} L${[...size.band].reverse().map(p => pt(p.x, p.lo)).join(' L')} Z"
+        fill="var(--prog)" opacity=".16" clip-path="url(#${clip})"/>`;
+  }
+  if (size.trend) { // Regressionsgerade
+    const tp = size.trend.map((v, i) => `${sx(i).toFixed(1)} ${sy(v).toFixed(1)}`);
+    if (tp.length > 1) svg += `<path d="M${tp.join(' L')}" fill="none" stroke="var(--prog)" stroke-width="2" stroke-linecap="round"/>`;
   }
 
   const many = data.length > 8; // ab 9 Punkten: Werte nur beim Antippen/Überfahren, der letzte bleibt sichtbar
